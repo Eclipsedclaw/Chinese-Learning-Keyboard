@@ -39,6 +39,8 @@ public final class EditorConfig
   /** Suggestions. */
   // Doesn't override [_config.suggestions_enabled].
   public boolean should_show_candidates_view;
+  /** Whether letters can be converted to an other script. */
+  public boolean should_compose;
 
   public EditorConfig() {}
 
@@ -101,6 +103,23 @@ public final class EditorConfig
     initial_sel_end = info.initialSelEnd;
     /* Suggestions */
     should_show_candidates_view = CandidatesView.should_show(info);
+    should_compose = !numeric_layout && !is_password(info);
+  }
+
+  static boolean is_password(EditorInfo info)
+  {
+    if ((info.inputType & InputType.TYPE_MASK_CLASS)
+        != InputType.TYPE_CLASS_TEXT)
+      return false;
+    switch (info.inputType & InputType.TYPE_MASK_VARIATION)
+    {
+      case InputType.TYPE_TEXT_VARIATION_PASSWORD:
+      case InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD:
+      case InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD:
+        return true;
+      default:
+        return false;
+    }
   }
 
   String actionLabel_of_imeAction(int action, Resources res)

@@ -9,12 +9,16 @@ import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import java.util.Iterator;
+import juloo.keyboard2.pinyin.PinyinCandidatesView;
+import juloo.keyboard2.pinyin.PinyinComposer;
+import juloo.keyboard2.pinyin.PinyinDecoder;
 import juloo.keyboard2.suggestions.Suggestions;
 
 public final class KeyEventHandler
   implements Config.IKeyEventHandler,
              ClipboardHistoryService.ClipboardPasteCallback,
-             CurrentlyTypedWord.Callback
+             CurrentlyTypedWord.Callback,
+             PinyinCandidatesView.Callback
 {
   Config _config;
   IReceiver _recv;
@@ -34,6 +38,9 @@ public final class KeyEventHandler
   /** Remember the action that was handled. This is used by autocorrect. */
   LastAction _last_action = null;
   LastAction _next_last_action = null;
+  /** The Pinyin input method. [null] when the current layout is not a Pinyin
+      layout. */
+  PinyinComposer _pinyin = null;
 
   public KeyEventHandler(Config conf, IReceiver recv, Suggestions sg)
   {
@@ -50,6 +57,7 @@ public final class KeyEventHandler
   /** Editing just started. */
   public void started()
   {
+    finish_composition();
     InputConnection ic = _recv.getCurrentInputConnection();
     _autocap.started(_config, ic);
     _typedword.started(_config, ic);
@@ -59,9 +67,22 @@ public final class KeyEventHandler
     _last_action = null;
   }
 
-  /** Selection has been updated. */
-  public void selection_updated(int oldSelStart, int newSelStart, int newSelEnd)
+  /** Selection has been updated. [composingEnd] is the end of the text being
+      composed or [-1]. */
+  public void selection_updated(int oldSelStart, int newSelStart, int newSelEnd,
+      int composingEnd)
   {
+    if (is_composing())
+    {
+      // Updates caused by typing leave the cursor after the composing text.
+      // There might be no composing text if the update is late or is not
+      // supported by the editor.
+      if (composingEnd == -1
+          || (newSelStart == newSelEnd && newSelEnd == composingEnd))
+        return;
+      // Otherwise, the cursor was moved.
+      finish_composition();
+    }
     _autocap.selection_updated(oldSelStart, newSelStart);
     _typedword.selection_updated(oldSelStart, newSelStart, newSelEnd);
   }
@@ -92,6 +113,7 @@ public final class KeyEventHandler
       case Slider:
         // Don't wait for the next key_up and move the cursor right away. This
         // is called after the trigger distance have been travelled.
+        finish_composition();
         handle_slider(key.getSlider(), key.getSliderRepeat(), true);
         break;
       default: break;
@@ -107,7 +129,7 @@ public final class KeyEventHandler
     _next_last_action = LastAction.OTHER;
     Pointers.Modifiers old_mods = _mods;
     update_meta_state(mods);
-    switch (key.getKind())
+    if (!handle_composition(key)) switch (key.getKind())
     {
       case Char: send_text(String.valueOf(key.getChar())); break;
       case String: send_text(key.getString()); break;
@@ -151,12 +173,15 @@ public final class KeyEventHandler
   @Override
   public void paste_from_clipboard_pane(String content)
   {
+    finish_composition();
     send_text(content);
   }
 
   @Override
   public void currently_typed_word(String word)
   {
+    if (_pinyin != null)
+      return;
     _suggestions.currently_typed_word(word);
   }
 
@@ -164,6 +189,132 @@ public final class KeyEventHandler
   {
     // Refresh the suggestions immediately after dictionary changed.
     _suggestions.currently_typed_word(_typedword.get());
+  }
+
+  /** Enable the Pinyin input method. [null] to disable it. */
+  public void set_pinyin(PinyinComposer p)
+  {
+    if (p == _pinyin)
+      return;
+    finish_composition();
+    _pinyin = p;
+  }
+
+  @Override
+  public void pinyin_candidate_selected(PinyinDecoder.Candidate c)
+  {
+    if (!is_composing())
+      return;
+    String text = _pinyin.choose(c);
+    if (text == null)
+      composition_changed();
+    else
+      commit_composition(text);
+  }
+
+  /** Whether there's some Pinyin waiting to be converted. It is shown in the
+      editor as composing text, which can be replaced. */
+  boolean is_composing()
+  {
+    return _pinyin != null && _pinyin.is_composing();
+  }
+
+  /** Handle keys that type Pinyin or that change the Pinyin already typed.
+      Return [false] if the key should be handled as usual. */
+  boolean handle_composition(KeyValue key)
+  {
+    final int system_mods =
+      KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON | KeyEvent.META_META_ON;
+    if (_pinyin == null)
+      return false;
+    if (key.getKind() == KeyValue.Kind.Char
+        && (_meta_state & system_mods) == 0
+        && _pinyin.accepts(key.getChar()))
+    {
+      _pinyin.type(key.getChar());
+      composition_changed();
+      return true;
+    }
+    if (!_pinyin.is_composing())
+      return false;
+    switch (key.getKind())
+    {
+      // Punctuation and other symbols confirm the best candidate
+      case Char:
+      case String:
+        commit_composition(_pinyin.choose_best());
+        return false;
+      case Editing:
+        switch (key.getEditing())
+        {
+          case SPACE_BAR:
+            commit_composition(_pinyin.choose_best());
+            return true;
+          case BACKSPACE:
+            _pinyin.backspace();
+            composition_changed();
+            return true;
+        }
+        break;
+      // The enter and action keys confirm the letters without converting them
+      case Keyevent:
+        if (key.getKeyevent() == KeyEvent.KEYCODE_ENTER)
+        {
+          finish_composition();
+          return true;
+        }
+        break;
+      case Event:
+        if (key.getEvent() == KeyValue.Event.ACTION)
+        {
+          finish_composition();
+          return true;
+        }
+        return false; // Might be switching to the numeric layout
+      case Modifier:
+      case Compose_pending:
+      case Macro: // Each keys will be handled separately
+      case Placeholder:
+        return false;
+    }
+    finish_composition();
+    return false;
+  }
+
+  /** Update the composing text in the editor. */
+  void composition_changed()
+  {
+    InputConnection conn = _recv.getCurrentInputConnection();
+    if (conn != null)
+    {
+      if (_pinyin.is_composing())
+        conn.setComposingText(_pinyin.raw_text(), 1);
+      else
+        conn.commitText("", 1);
+    }
+    _recv.pinyin_changed();
+  }
+
+  /** Replace the composing text. [_pinyin] must have been reset. */
+  void commit_composition(String text)
+  {
+    send_text(text);
+    _recv.pinyin_changed();
+  }
+
+  /** Stop composing and leave the text as it is shown in the editor. */
+  public void finish_composition()
+  {
+    if (!is_composing())
+      return;
+    String text = _pinyin.raw_text();
+    _pinyin.reset();
+    InputConnection conn = _recv.getCurrentInputConnection();
+    if (conn != null)
+      conn.finishComposingText();
+    _autocap.typed(text);
+    _typedword.typed(text);
+    _recv.pinyin_changed();
   }
 
   /** Update [_mods] to be consistent with the [mods], sending key events if
@@ -592,6 +743,8 @@ public final class KeyEventHandler
     public void set_shift_state(boolean state, boolean lock);
     public void set_compose_pending(boolean pending);
     public void selection_state_changed(boolean selection_is_ongoing);
+    /** The Pinyin being typed or the list of candidates changed. */
+    public void pinyin_changed();
     public InputConnection getCurrentInputConnection();
     public Handler getHandler();
   }
@@ -601,7 +754,7 @@ public final class KeyEventHandler
     @Override
     public void update_shift_state(boolean should_enable, boolean should_disable)
     {
-      if (should_enable)
+      if (should_enable && _pinyin == null)
         _recv.set_shift_state(true, false);
       else if (should_disable)
         _recv.set_shift_state(false, false);

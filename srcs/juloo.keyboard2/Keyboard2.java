@@ -29,6 +29,9 @@ import juloo.cdict.Cdict;
 import juloo.keyboard2.dict.Dictionaries;
 import juloo.keyboard2.dict.DictionariesActivity;
 import juloo.keyboard2.dict.DictionarySwitcher;
+import juloo.keyboard2.pinyin.PinyinCandidatesView;
+import juloo.keyboard2.pinyin.PinyinComposer;
+import juloo.keyboard2.pinyin.PinyinDictionary;
 import juloo.keyboard2.prefs.LayoutsPreference;
 import juloo.keyboard2.suggestions.CandidatesView;
 import juloo.keyboard2.suggestions.Suggestions;
@@ -40,6 +43,10 @@ public class Keyboard2 extends InputMethodService
   private ViewGroup _keyboard_container_view;
   private Keyboard2View _keyboard_layout_view;
   private CandidatesView _candidates_view;
+  /** Shown instead of [_candidates_view] when typing Pinyin. */
+  private PinyinCandidatesView _pinyin_candidates_view;
+  private final PinyinComposer _pinyin = new PinyinComposer();
+  private boolean _pinyin_dictionary_requested = false;
   private Suggestions _suggestions;
   private KeyEventHandler _keyeventhandler;
   /** If not 'null', the layout to use instead of [_config.current_layout]. */
@@ -61,6 +68,13 @@ public class Keyboard2 extends InputMethodService
   {
     if (_currentSpecialLayout != null)
       return _currentSpecialLayout;
+    return current_text_layout();
+  }
+
+  /** The layout used for typing text, regardless of the special layout that
+      might be visible. */
+  KeyboardData current_text_layout()
+  {
     KeyboardData layout = null;
     int layout_i = _config.get_current_layout();
     if (layout_i >= _config.layouts.size())
@@ -162,6 +176,8 @@ public class Keyboard2 extends InputMethodService
     _keyboard_container_view = (ViewGroup)inflate_view(R.layout.keyboard);
     _keyboard_layout_view = (Keyboard2View)_keyboard_container_view.findViewById(R.id.keyboard_view);
     _candidates_view = (CandidatesView)_keyboard_container_view.findViewById(R.id.candidates_view);
+    _pinyin_candidates_view = (PinyinCandidatesView)_keyboard_container_view.findViewById(R.id.pinyin_candidates_view);
+    _pinyin_candidates_view.set_callback(_keyeventhandler);
   }
 
   InputMethodManager get_imm()
@@ -208,8 +224,10 @@ public class Keyboard2 extends InputMethodService
 
   private void refresh_candidates_view()
   {
+    boolean pinyin = refresh_pinyin();
     boolean should_show =
-      _config.suggestions
+      !pinyin
+      && _config.suggestions
       && _config.editor_config.should_show_candidates_view
       && !_config.split_layout;
     if (should_show)
@@ -218,6 +236,53 @@ public class Keyboard2 extends InputMethodService
       _keyeventhandler.dictionary_changed();
     }
     _candidates_view.setVisibility(should_show ? View.VISIBLE : View.GONE);
+  }
+
+  /** Enable the Pinyin input method if the current layout is a Pinyin layout.
+      Return whether it is enabled. */
+  private boolean refresh_pinyin()
+  {
+    boolean enabled = "pinyin".equals(current_text_layout().script)
+      && _config.editor_config.should_compose;
+    _keyeventhandler.set_pinyin(enabled ? _pinyin : null);
+    if (enabled)
+    {
+      load_pinyin_dictionary();
+      _pinyin_candidates_view.refresh_config(_config);
+      refresh_pinyin_candidates();
+    }
+    _pinyin_candidates_view.setVisibility(enabled ? View.VISIBLE : View.GONE);
+    return enabled;
+  }
+
+  private void refresh_pinyin_candidates()
+  {
+    _pinyin_candidates_view.set_candidates(_pinyin.reading(),
+        _pinyin.candidates());
+  }
+
+  /** Load the Pinyin dictionary in the background the first time it is needed.
+      There are no candidates until it is loaded. */
+  private void load_pinyin_dictionary()
+  {
+    if (_pinyin_dictionary_requested)
+      return;
+    _pinyin_dictionary_requested = true;
+    new Thread(() -> {
+      try
+      {
+        final PinyinDictionary dict = new PinyinDictionary(
+            Utils.read_all_bytes(getAssets().open("pinyin.dict")));
+        _handler.post(() -> {
+          _pinyin.set_dictionary(dict);
+          refresh_pinyin_candidates();
+        });
+      }
+      catch (Exception e)
+      {
+        Logs.exn("Failed to load the Pinyin dictionary", e);
+      }
+    }).start();
   }
 
   /** Might re-create the keyboard view. [_keyboard_layout_view.setKeyboard()] and
@@ -364,7 +429,7 @@ public class Keyboard2 extends InputMethodService
   public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd, int candidatesStart, int candidatesEnd)
   {
     super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
-    _keyeventhandler.selection_updated(oldSelStart, newSelStart, newSelEnd);
+    _keyeventhandler.selection_updated(oldSelStart, newSelStart, newSelEnd, candidatesEnd);
     if ((oldSelStart == oldSelEnd) != (newSelStart == newSelEnd))
       _keyboard_layout_view.set_selection_state(newSelStart != newSelEnd);
   }
@@ -373,6 +438,7 @@ public class Keyboard2 extends InputMethodService
   public void onFinishInputView(boolean finishingInput)
   {
     super.onFinishInputView(finishingInput);
+    _keyeventhandler.finish_composition();
     _keyboard_layout_view.reset();
   }
 
@@ -537,6 +603,11 @@ public class Keyboard2 extends InputMethodService
     public void selection_state_changed(boolean selection_is_ongoing)
     {
       _keyboard_layout_view.set_selection_state(selection_is_ongoing);
+    }
+
+    public void pinyin_changed()
+    {
+      refresh_pinyin_candidates();
     }
 
     public InputConnection getCurrentInputConnection()
