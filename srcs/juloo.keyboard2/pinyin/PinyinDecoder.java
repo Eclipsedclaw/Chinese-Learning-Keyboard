@@ -1,6 +1,7 @@
 package juloo.keyboard2.pinyin;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -151,6 +152,15 @@ public final class PinyinDecoder
 
   static boolean is_digit(char c) { return c >= '2' && c <= '9'; }
 
+  /** The digit that stands for a letter. */
+  static char phone_key(char letter)
+  {
+    for (int i = 2; i < PHONE_KEYS.length; i++)
+      if (PHONE_KEYS[i].indexOf(letter) != -1)
+        return (char)('0' + i);
+    return letter;
+  }
+
   static boolean is_vowel(char c)
   {
     return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' || c == 'v';
@@ -199,6 +209,9 @@ public final class PinyinDecoder
     /** Like [_words] but for the words that will be shown to the user. These
         start at the beginning of the input. */
     final BestWords[] _candidates;
+    /** Learned phrases at the beginning of the input, the lowest cost first.
+        These will be shown to the user too. */
+    final List<PhraseMatch> _phrase_candidates = new ArrayList<PhraseMatch>();
     /** The best sequences of words that end at each position. */
     final List<List<State>> _states = new ArrayList<List<State>>();
 
@@ -298,11 +311,16 @@ public final class PinyinDecoder
       dst.add(new Syllable(end, first, last, cost));
     }
 
-    /** Add every words that start at [pos] to the sentences that end there. */
+    /** Add every words and phrases that start at [pos] to the sentences that
+        end there. */
     void extend_sentences(int pos)
     {
       find_words(pos, pos, 0, 0);
       List<State> sentences = _states.get(pos);
+      if (_learned != null)
+        for (PhraseMatch m : find_phrases(pos))
+          for (State s : sentences)
+            add_phrase(s, m);
       for (int end = pos + 1; end <= _len; end++)
       {
         BestWords words = _words[pos][end];
@@ -320,6 +338,31 @@ public final class PinyinDecoder
       for (State s : sentences)
         add_state(_states.get(pos + 1), s, pos + 1, PinyinDictionary.NO_WORD,
             PinyinDictionary.LM_NONE, s.cost + COST_LITERAL);
+    }
+
+    /** Add a phrase to a sentence. */
+    void add_phrase(State s, PhraseMatch m)
+    {
+      int cost = s.cost + m.extra_cost + _learned.cost(m.phrase)
+        + _dict.pair_cost(s.lm_id, lm_id(m.phrase.words[0]));
+      List<State> states = _states.get(m.end());
+      if (states.size() == BEAM_SIZE
+          && states.get(BEAM_SIZE - 1).cost <= cost)
+        return;
+      State last = phrase_state(s, m, cost);
+      add_state(states, last.prev, last.end, last.word, last.lm_id, cost);
+    }
+
+    /** The words of a phrase after the last word of a sentence. */
+    State phrase_state(State s, PhraseMatch m, int cost)
+    {
+      int syllables = 0;
+      for (int w : m.phrase.words)
+      {
+        syllables += PinyinDictionary.word_length(w);
+        s = new State(s, m.ends[syllables - 1], w, lm_id(w), cost);
+      }
+      return s;
     }
 
     /** Cost of a word when it comes after the last word of a sentence. */
@@ -414,6 +457,53 @@ public final class PinyinDecoder
           cost_after(_states.get(0).get(0), word, _dict.lm_id(n, row), cost));
     }
 
+    /** Find the learned phrases that start at [start]. They are also added to
+        [_phrase_candidates]. */
+    List<PhraseMatch> find_phrases(int start)
+    {
+      List<PhraseMatch> matches = new ArrayList<PhraseMatch>();
+      int[] ends = new int[LearnedWords.MAX_PHRASE_LENGTH];
+      for (Syllable s : _syllables.get(start))
+        for (int id = s.first; id <= s.last; id++)
+          for (LearnedWords.Phrase p : _learned.phrases(id))
+            if (p.syllables.length <= _max_syllables[start])
+            {
+              ends[0] = s.end;
+              match_phrase(p, 1, ends, s.cost, matches);
+            }
+      if (start > 0)
+        return matches;
+      int previous = _states.get(0).get(0).lm_id;
+      for (PhraseMatch m : matches)
+      {
+        m.rank_cost = m.extra_cost + _learned.rank_cost(m.phrase)
+          + _dict.pair_cost(previous, lm_id(m.phrase.words[0]));
+        int i = _phrase_candidates.size();
+        while (i > 0 && m.is_before(_phrase_candidates.get(i - 1)))
+          i--;
+        _phrase_candidates.add(i, m);
+      }
+      return matches;
+    }
+
+    /** Add a phrase to [dst] if its syllables match the input, starting from
+        the [n]th. [ends] contains where the previous syllables end. */
+    void match_phrase(LearnedWords.Phrase p, int n, int[] ends, int cost,
+        List<PhraseMatch> dst)
+    {
+      if (n == p.syllables.length)
+      {
+        dst.add(new PhraseMatch(p, Arrays.copyOf(ends, n), cost));
+        return;
+      }
+      for (Syllable s : _syllables.get(ends[n - 1]))
+        if (s.contains(p.syllables[n]))
+        {
+          ends[n] = s.end;
+          match_phrase(p, n + 1, ends, cost + s.cost, dst);
+        }
+    }
+
     /** Keep the [BEAM_SIZE] best states sorted by cost. Only the best state is
         kept for each last word. */
     void add_state(List<State> states, State prev, int end, int word,
@@ -439,33 +529,52 @@ public final class PinyinDecoder
     {
       State sentence = _states.get(_len).get(0);
       // Prefer the order of the candidates when the best sentence is made of a
-      // single word or if there's a word that the user chose often.
+      // single word or if there's a word or a phrase that the user chose often.
       BestWords words = _candidates[_len];
       if (words != null
           && (sentence.is_single_word() || words.costs[0] < sentence.cost))
         sentence = new State(_states.get(0).get(0), _len, words.words[0],
             PinyinDictionary.LM_NONE, words.costs[0]);
+      for (PhraseMatch m : _phrase_candidates)
+        if (m.end() == _len && m.rank_cost < sentence.cost)
+          sentence = phrase_state(_states.get(0).get(0), m, m.rank_cost);
       List<Candidate> candidates = new ArrayList<Candidate>();
       Set<String> seen = new HashSet<String>();
       candidates.add(sentence.candidate());
       seen.add(candidates.get(0).text);
-      // Words that match the most letters come first.
+      // What matches the most letters comes first.
       for (int end = _len; end > 0; end--)
       {
         words = _candidates[end];
-        for (int i = 0; words != null && i < words.size; i++)
+        int size = (words == null) ? 0 : words.size;
+        int i = 0;
+        for (PhraseMatch m : _phrase_candidates)
         {
-          int w = words.words[i];
-          String text = _dict.word(w);
-          if (seen.add(text))
-            candidates.add(new Candidate(text, end, new int[]{ w }));
+          if (m.end() != end)
+            continue;
+          for (; i < size && words.costs[i] <= m.rank_cost; i++)
+            add_candidate(candidates, seen, end, words.words[i]);
+          add_candidate(candidates, seen, end, m.phrase.words);
         }
+        for (; i < size; i++)
+          add_candidate(candidates, seen, end, words.words[i]);
       }
       StringBuilder reading = new StringBuilder();
       StringBuilder letters = new StringBuilder();
       sentence.read(reading, letters);
       return new Result(candidates, reading.toString(), letters.toString(),
           this);
+    }
+
+    void add_candidate(List<Candidate> dst, Set<String> seen, int end,
+        int... words)
+    {
+      StringBuilder b = new StringBuilder();
+      for (int w : words)
+        b.append(_dict.word(w));
+      String text = b.toString();
+      if (seen.add(text))
+        dst.add(new Candidate(text, end, words));
     }
 
     /** Find where each syllable of a word ends in the input. [ends] is filled
@@ -710,6 +819,35 @@ public final class PinyinDecoder
     }
 
     boolean contains(int id) { return first <= id && id <= last; }
+  }
+
+  /** A learned phrase that is present in the input. */
+  static final class PhraseMatch
+  {
+    final LearnedWords.Phrase phrase;
+    /** Position in the input after each syllable. */
+    final int[] ends;
+    /** Cost of the syllables. */
+    final int extra_cost;
+    /** Cost for sorting candidates. */
+    int rank_cost = 0;
+
+    PhraseMatch(LearnedWords.Phrase p, int[] e, int c)
+    {
+      phrase = p;
+      ends = e;
+      extra_cost = c;
+    }
+
+    int end() { return ends[ends.length - 1]; }
+
+    /** Used for sorting candidates. The most recent phrase comes first when
+        several phrases were used as often. */
+    boolean is_before(PhraseMatch m)
+    {
+      return rank_cost < m.rank_cost
+        || (rank_cost == m.rank_cost && phrase.last > m.phrase.last);
+    }
   }
 
   /** The words with the lowest costs, in order. */

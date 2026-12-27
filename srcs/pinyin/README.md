@@ -7,11 +7,16 @@ The input method is made of these classes, in `srcs/juloo.keyboard2/pinyin`:
 - `PinyinDecoder` converts letters into a list of candidates. Digits stand for
   the letters of a phone key, which is how the 9-key layout works.
 - `PinyinComposer` remembers what is being typed and what was already chosen.
-- `LearnedWords` counts how many times each word and each pair of consecutive
-  words were chosen, which changes the order of the candidates. Nothing else is
-  remembered. `LearnedWordsStorage` saves it in a file named
-  `learned_pinyin_words` in the private storage of the app, which is excluded
-  from backups.
+- `LearnedWords` remembers how many times and in which order words, pairs of
+  consecutive words and phrases of up to 8 characters were typed. They are
+  proposed first when the same letters are typed again. `TypedText` decides what
+  to learn from what is typed, deleted and typed again. Nothing is learned from
+  passwords and from text fields that ask for it. `LearnedWordsStorage` saves it
+  in a file named `learned_pinyin_words` in the private storage of the app, which
+  is excluded from backups.
+- `PinyinCandidatesView` shows the letters being typed and the first candidates.
+  `PinyinCandidatesPanel` covers the keys to show all of them. The candidates
+  are drawn by `CandidatesListView`.
 
 The keys that are specific to the 9-key layout are described in
 [Possible-key-values.md](../../doc/Possible-key-values.md#pinyin).

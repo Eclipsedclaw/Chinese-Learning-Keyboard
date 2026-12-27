@@ -1,5 +1,6 @@
 package juloo.keyboard2.pinyin;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -150,6 +151,19 @@ public final class PinyinDictionary
       doesn't exist. */
   public int find_word(String text, String[] syllables)
   {
+    return find_word(text, find_syllables(syllables));
+  }
+
+  int[] find_syllables(String[] syllables)
+  {
+    int[] ids = new int[syllables.length];
+    for (int i = 0; i < ids.length; i++)
+      ids[i] = find_syllable(syllables[i]);
+    return ids;
+  }
+
+  int find_word(String text, int[] syllables)
+  {
     int n = syllables.length;
     if (n == 0 || n > max_word_len)
       return NO_WORD;
@@ -157,16 +171,38 @@ public final class PinyinDictionary
     int hi = _count[n];
     for (int col = 0; col < n; col++)
     {
-      int id = find_syllable(syllables[col]);
-      if (id == -1)
-        return NO_WORD;
-      lo = lower_bound(n, col, lo, hi, id);
-      hi = lower_bound(n, col, lo, hi, id + 1);
+      lo = lower_bound(n, col, lo, hi, syllables[col]);
+      hi = lower_bound(n, col, lo, hi, syllables[col] + 1);
     }
     for (int row = lo; row < hi; row++)
       if (word(n, row).equals(text))
         return word_id(n, row);
     return NO_WORD;
+  }
+
+  /** Divide a text into words that are as long as possible. There must be a
+      syllable for each character. Returns [null] if that's not the case or if
+      some words are not found. */
+  int[] find_words(String text, int[] syllables)
+  {
+    if (text.codePointCount(0, text.length()) != syllables.length)
+      return null;
+    int[] words = new int[syllables.length];
+    int count = 0;
+    for (int start = 0; start < syllables.length;)
+    {
+      int word = NO_WORD;
+      int end = syllables.length;
+      for (; word == NO_WORD && end > start; end--)
+        word = find_word(text.substring(text.offsetByCodePoints(0, start),
+              text.offsetByCodePoints(0, end)),
+            Arrays.copyOfRange(syllables, start, end));
+      if (word == NO_WORD)
+        return null;
+      words[count++] = word;
+      start += word_length(word);
+    }
+    return Arrays.copyOf(words, count);
   }
 
   /** Encode the length and the row of a word into an ID. */
@@ -206,6 +242,34 @@ public final class PinyinDictionary
     for (int i = 0; i < n; i++)
       b.appendCodePoint(u32(_chars + u16(o + i * 2) * 4));
     return b.toString();
+  }
+
+  String text(int[] words)
+  {
+    StringBuilder b = new StringBuilder();
+    for (int w : words)
+      b.append(word(w));
+    return b.toString();
+  }
+
+  /** Number of characters in a sequence of words. */
+  static int length(int[] words)
+  {
+    int n = 0;
+    for (int w : words)
+      n += word_length(w);
+    return n;
+  }
+
+  /** IDs of the syllables of a sequence of words. */
+  int[] syllables(int[] words)
+  {
+    int[] res = new int[length(words)];
+    int i = 0;
+    for (int w : words)
+      for (int col = 0; col < word_length(w); col++)
+        res[i++] = syllable(word_length(w), word_row(w), col);
+    return res;
   }
 
   /** Cost of a word on its own. */

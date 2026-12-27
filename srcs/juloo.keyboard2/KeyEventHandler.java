@@ -43,6 +43,9 @@ public final class KeyEventHandler
   /** The Pinyin input method. [null] when the current layout is not a Pinyin
       layout. */
   PinyinComposer _pinyin = null;
+  /** Position of the cursor after the last text entered with [_pinyin]. [-1]
+      until the editor tells it. */
+  int _pinyin_cursor = -1;
 
   public KeyEventHandler(Config conf, IReceiver recv, Suggestions sg)
   {
@@ -84,6 +87,14 @@ public final class KeyEventHandler
         return;
       // Otherwise, the cursor was moved.
       finish_composition();
+    }
+    // Late updates caused by typing are ignored
+    if (_pinyin != null && composingEnd == -1)
+    {
+      if (newSelStart != newSelEnd
+          || (_pinyin_cursor != -1 && newSelStart != _pinyin_cursor))
+        _pinyin.text_changed();
+      _pinyin_cursor = newSelStart;
     }
     _autocap.selection_updated(oldSelStart, newSelStart);
     _typedword.selection_updated(oldSelStart, newSelStart, newSelEnd);
@@ -185,6 +196,8 @@ public final class KeyEventHandler
   public void paste_from_clipboard_pane(String content)
   {
     finish_composition();
+    if (_pinyin != null)
+      _pinyin.text_changed();
     send_text(content);
   }
 
@@ -258,8 +271,7 @@ public final class KeyEventHandler
     }
     if (!_pinyin.is_composing())
     {
-      _pinyin.other_key_pressed(key.getKind() == KeyValue.Kind.Editing
-          && key.getEditing() == KeyValue.Editing.BACKSPACE);
+      handle_key_after_composition(key);
       return false;
     }
     switch (key.getKind())
@@ -268,6 +280,7 @@ public final class KeyEventHandler
       case Char:
       case String:
         commit_composition(_pinyin.choose_best());
+        _pinyin.text_changed();
         return false;
       case Editing:
         switch (key.getEditing())
@@ -308,6 +321,27 @@ public final class KeyEventHandler
     }
     finish_composition();
     return false;
+  }
+
+  /** Tell [_pinyin] what a key does to the text that was typed before. */
+  void handle_key_after_composition(KeyValue key)
+  {
+    switch (key.getKind())
+    {
+      // These don't change the text
+      case Modifier:
+      case Compose_pending:
+      case Event:
+      case Placeholder:
+        return;
+      case Editing:
+        if (key.getEditing() != KeyValue.Editing.BACKSPACE || _meta_state != 0)
+          break;
+        _pinyin.character_deleted();
+        _pinyin_cursor = -1;
+        return;
+    }
+    _pinyin.text_changed();
   }
 
   /** Punctuation typed by the keys that choose how a syllable is read when
@@ -368,6 +402,7 @@ public final class KeyEventHandler
   /** Replace the composing text. [_pinyin] must have been reset. */
   void commit_composition(String text)
   {
+    _pinyin_cursor = -1;
     send_text(text);
     _recv.pinyin_changed();
   }

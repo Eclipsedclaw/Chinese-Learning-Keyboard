@@ -42,9 +42,9 @@
     <string name="pref_suggestions_add_space_summary">Add a space character after the selected word</string>
     <string name="pref_category_pinyin">Pinyin</string>
     <string name="pref_pinyin_learning_title">Learn the words you type</string>
-    <string name="pref_pinyin_learning_summary">The words you use often are shown first. They are stored on this device only. Nothing is learned from passwords and private browsing.</string>
+    <string name="pref_pinyin_learning_summary">The words and short phrases that you typed before are shown first. They are stored on this device only. Nothing is learned from passwords and private browsing.</string>
     <string name="pref_pinyin_clear_title">Forget the learned words</string>
-    <string name="pref_pinyin_clear_confirm">Forget all the words learned from what you typed? This can\'t be undone.</string>
+    <string name="pref_pinyin_clear_confirm">Forget all the words and phrases learned from what you typed? This can\'t be undone.</string>
     <string name="pref_category_typing">Typing</string>
     <string name="pref_swipe_dist_title">Swiping distance</string>
     <string name="pref_swipe_dist_summary">Distance of characters in the corners of the keys (%s)</string>
@@ -173,6 +173,7 @@
     <string name="dictionaries_import_success">Dictionary imported</string>
     <string name="dictionaries_import_failed">Import failed: Not a valid dictionary</string>
     <string name="candidates_status_click_to_install">Click to install a dictionary for %s</string>
+    <string name="pinyin_more_candidates">Show more candidates</string>
     <string name="dictionary_switcher_title">Change language</string>
     <string name="pref_physical_keyboard_behavior">When a physical keyboard is connected</string>
     <string name="pref_physical_keyboard_behavior_hide">Hide everything</string>

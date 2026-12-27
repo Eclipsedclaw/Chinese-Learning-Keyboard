@@ -30,6 +30,7 @@ import juloo.keyboard2.dict.Dictionaries;
 import juloo.keyboard2.dict.DictionariesActivity;
 import juloo.keyboard2.dict.DictionarySwitcher;
 import juloo.keyboard2.pinyin.LearnedWordsStorage;
+import juloo.keyboard2.pinyin.PinyinCandidatesPanel;
 import juloo.keyboard2.pinyin.PinyinCandidatesView;
 import juloo.keyboard2.pinyin.PinyinComposer;
 import juloo.keyboard2.pinyin.PinyinDictionary;
@@ -206,6 +207,7 @@ public class Keyboard2 extends InputMethodService
     _keyboard_layout_view = (Keyboard2View)_keyboard_container_view.findViewById(R.id.keyboard_view);
     _candidates_view = (CandidatesView)_keyboard_container_view.findViewById(R.id.candidates_view);
     _pinyin_candidates_view = (PinyinCandidatesView)_keyboard_container_view.findViewById(R.id.pinyin_candidates_view);
+    _pinyin_candidates_view.set_panel((PinyinCandidatesPanel)_keyboard_container_view.findViewById(R.id.pinyin_candidates_panel));
     _pinyin_candidates_view.set_callback(_keyeventhandler);
   }
 
@@ -281,6 +283,8 @@ public class Keyboard2 extends InputMethodService
       _pinyin_candidates_view.refresh_config(_config);
       refresh_pinyin_candidates();
     }
+    else
+      _pinyin_candidates_view.set_panel_open(false);
     _pinyin_candidates_view.setVisibility(enabled ? View.VISIBLE : View.GONE);
     return enabled;
   }
@@ -498,7 +502,7 @@ public class Keyboard2 extends InputMethodService
   {
     super.onFinishInputView(finishingInput);
     _keyeventhandler.finish_composition();
-    _pinyin.reset(); // The last words that were typed are not learned before
+    _pinyin.reset();
     _learned_pinyin_words.save();
     _keyboard_layout_view.reset();
   }

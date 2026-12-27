@@ -20,8 +20,6 @@ public final class PinyinComposer
   PinyinDictionary _dict = null;
   /** Might be [null]. */
   LearnedWords _learned = null;
-  /** Whether to add to [_learned]. */
-  boolean _should_learn = false;
   /** [null] if [_dict] is [null]. */
   PinyinDecoder _decoder = null;
   /** Letters and digits that are not converted yet. */
@@ -35,12 +33,13 @@ public final class PinyinComposer
   State _before_choice = null;
   /** Conversion of [_input]. [null] when it needs to be computed again. */
   PinyinDecoder.Result _result = null;
-  /** Words that were just entered and might be deleted right away. */
-  int[] _entered_words = null;
+  /** What was entered so far, before what is being typed. */
+  final TypedText _typed = new TypedText();
 
   public void set_dictionary(PinyinDictionary dict)
   {
     _dict = dict;
+    _typed.set_dictionary(dict);
     refresh_decoder();
   }
 
@@ -48,8 +47,7 @@ public final class PinyinComposer
       is typed next. [learned] might be [null]. */
   public void set_learned_words(LearnedWords learned, boolean should_learn)
   {
-    learn_entered_words();
-    _should_learn = should_learn;
+    _typed.set_learned_words(should_learn ? learned : null);
     if (learned == _learned)
       return;
     _learned = learned;
@@ -78,7 +76,6 @@ public final class PinyinComposer
       and ['9'], which stands for the letters written on a phone key. */
   public void type(char c)
   {
-    learn_entered_words();
     if (_input.length() >= MAX_LENGTH)
       return;
     _input.append(c);
@@ -97,7 +94,7 @@ public final class PinyinComposer
     if (_input.length() <= 1)
     {
       if (_choices.size() == 0)
-        reset();
+        clear();
       else
         restore(_choices.get(_choices.size() - 1).before_without_rest());
       return;
@@ -140,11 +137,12 @@ public final class PinyinComposer
   public String choose(PinyinDecoder.Candidate c)
   {
     State before = new State();
+    boolean is_first = c == candidates().get(0) && _syllables.size() == 0;
     int syllables = 0;
     while (syllables < _syllables.size()
         && syllables_end(syllables + 1) <= c.length)
       syllables++;
-    _choices.add(new Choice(c, before, syllables));
+    _choices.add(new Choice(c, before, syllables, is_first));
     _input.delete(0, c.length);
     _syllables.subList(0, syllables).clear();
     changed(before);
@@ -176,42 +174,31 @@ public final class PinyinComposer
 
   public void reset()
   {
-    learn_entered_words();
     clear();
+    text_changed();
   }
 
-  /** Must be called when a key that is not handled by this class is pressed
-      while not composing. The words that were just entered are not learned if
-      they are deleted right away. */
-  public void other_key_pressed(boolean is_backspace)
-  {
-    if (is_backspace)
-      _entered_words = null;
-    learn_entered_words();
-  }
+  /** Must be called when the character before the cursor is deleted while not
+      composing. */
+  public void character_deleted() { _typed.backspace(); }
 
-  void learn_entered_words()
-  {
-    if (_entered_words != null && _learned != null)
-      _learned.learn(_entered_words);
-    _entered_words = null;
-  }
+  /** Must be called when the text before the cursor changes for an other reason
+      or when the cursor moves. What is typed next is not the continuation of
+      what was typed before. */
+  public void text_changed() { _typed.clear(); }
 
   /** The entire input is converted. Returns the text to commit. */
   String enter_choices()
   {
     String text = chosen_text();
-    if (_should_learn)
+    List<int[]> words = new ArrayList<int[]>();
+    boolean all_first = true;
+    for (Choice c : _choices)
     {
-      int count = 0;
-      for (Choice c : _choices)
-        count += c.candidate.words.length;
-      _entered_words = new int[count];
-      int i = 0;
-      for (Choice c : _choices)
-        for (int w : c.candidate.words)
-          _entered_words[i++] = w;
+      words.add(c.candidate.words);
+      all_first = all_first && c.is_first;
     }
+    _typed.enter(words, !all_first);
     clear();
     return text;
   }
@@ -287,11 +274,11 @@ public final class PinyinComposer
     return b.toString();
   }
 
-  /** The last word that was chosen, which is not entered yet. */
+  /** The word before [_input] or [NO_WORD]. */
   int previous_word()
   {
     if (_choices.size() == 0)
-      return PinyinDictionary.NO_WORD;
+      return _typed.last_word();
     int[] words = _choices.get(_choices.size() - 1).candidate.words;
     return words[words.length - 1];
   }
@@ -322,12 +309,15 @@ public final class PinyinComposer
     final State before;
     /** Number of syllables from [before] that were replaced. */
     final int syllables;
+    /** Whether that's what would have been chosen automatically. */
+    final boolean is_first;
 
-    Choice(PinyinDecoder.Candidate c, State b, int s)
+    Choice(PinyinDecoder.Candidate c, State b, int s, boolean f)
     {
       candidate = c;
       before = b;
       syllables = s;
+      is_first = f;
     }
 
     /** The state before the choice with only the part of the input that was

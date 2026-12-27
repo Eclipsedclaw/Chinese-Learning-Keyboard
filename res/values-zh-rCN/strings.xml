@@ -161,9 +161,10 @@
     <string name="pref_category_suggestions">建议</string>
     <string name="pref_category_pinyin">拼音</string>
     <string name="pref_pinyin_learning_title">学习您输入的词语</string>
-    <string name="pref_pinyin_learning_summary">优先显示您常用的词语。数据仅保存在本设备上。不会从密码和无痕浏览中学习。</string>
+    <string name="pref_pinyin_learning_summary">优先显示您输入过的词语和短语。数据仅保存在本设备上。不会从密码和无痕浏览中学习。</string>
     <string name="pref_pinyin_clear_title">清除已学习的词语</string>
-    <string name="pref_pinyin_clear_confirm">要清除从您的输入中学习到的所有词语吗？此操作无法撤销。</string>
+    <string name="pref_pinyin_clear_confirm">要清除从您的输入中学习到的所有词语和短语吗？此操作无法撤销。</string>
+    <string name="pinyin_more_candidates">显示更多候选词</string>
     <string name="pref_theme_e_everforestlight">Everforest Light</string>
     <string name="pref_theme_e_cobalt">钴蓝</string>
     <string name="pref_portrait_unfolded">竖屏展开模式</string>

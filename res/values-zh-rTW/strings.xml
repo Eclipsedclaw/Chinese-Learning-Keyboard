@@ -40,9 +40,9 @@
     <string name="pref_space_bar_auto_complete_summary">以空白鍵填入最好的建議字詞</string>
     <string name="pref_category_pinyin">拼音</string>
     <string name="pref_pinyin_learning_title">學習您輸入的字詞</string>
-    <string name="pref_pinyin_learning_summary">優先顯示您常用的字詞。資料僅儲存在此裝置上。不會從密碼和無痕瀏覽中學習。</string>
+    <string name="pref_pinyin_learning_summary">優先顯示您輸入過的字詞和片語。資料僅儲存在此裝置上。不會從密碼和無痕瀏覽中學習。</string>
     <string name="pref_pinyin_clear_title">清除已學習的字詞</string>
-    <string name="pref_pinyin_clear_confirm">要清除從您的輸入中學習到的所有字詞嗎？此動作無法復原。</string>
+    <string name="pref_pinyin_clear_confirm">要清除從您的輸入中學習到的所有字詞和片語嗎？此動作無法復原。</string>
     <string name="pref_category_typing">輸入</string>
     <string name="pref_swipe_dist_title">滑動距離</string>
     <string name="pref_swipe_dist_summary">按鍵角落字元間距 (%s)</string>
@@ -164,4 +164,5 @@
     <string name="pref_dialog_edit_text">自定義</string>
     <string name="dictionaries_from_internet">從網路下載字典</string>
     <string name="dictionaries_download_success">字典已安裝</string>
+    <string name="pinyin_more_candidates">顯示更多候選字</string>
 </resources>

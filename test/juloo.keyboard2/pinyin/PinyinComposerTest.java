@@ -234,17 +234,19 @@ public class PinyinComposerTest
     return l;
   }
 
+  int count(LearnedWords l, String text, String syllables)
+  {
+    return l.count(l._dict.find_word(text, syllables.split(" ")));
+  }
+
   @Test
   public void learning()
   {
     LearnedWords l = learn();
-    int word = l._dict.find_word("拟", new String[]{ "ni" });
     assertEquals("你", first_candidate("ni"));
     type("ni");
     choose("拟");
-    type("w"); // Learned at this point
-    assertEquals(1, l.count(word));
-    c.reset();
+    assertEquals(1, count(l, "拟", "ni"));
     assertEquals("拟", first_candidate("ni"));
     assertEquals("拟", first_candidate("64"));
     l.clear();
@@ -260,26 +262,253 @@ public class PinyinComposerTest
     choose("好");
     assertEquals(0, l._words.size());
     choose("码");
-    c.reset();
     assertEquals(3, l._words.size());
     assertEquals(2, l._pairs.size());
     assertEquals("拟好码", first_candidate("nihaoma"));
+    assertEquals("拟好码", first_candidate("64" + "426" + "62"));
+  }
+
+  /** Something that is chosen on purpose is remembered even if it is deleted
+      right away. */
+  @Test
+  public void learn_deleted_choice()
+  {
+    LearnedWords l = learn();
+    type("ni");
+    choose("拟");
+    c.character_deleted();
+    assertEquals("拟", first_candidate("ni"));
+    type("zengjiancheng");
+    choose("曾");
+    choose("建");
+    choose("成");
+    delete(3);
+    assertEquals("曾建成", first_candidate("zengjiancheng"));
+    // Unless something else is chosen instead
+    type_digits("64");
+    choose("拟");
+    assertEquals(2, count(l, "拟", "ni"));
+    c.character_deleted();
+    type_digits("64");
+    choose("你");
+    assertEquals(1, count(l, "拟", "ni"));
+    assertEquals(1, count(l, "你", "ni"));
+  }
+
+  /** What is converted automatically is forgotten if it is deleted. */
+  @Test
+  public void forget_deleted_text()
+  {
+    LearnedWords l = learn();
+    type("nihao");
+    assertEquals("你好", c.choose_best());
+    assertEquals(1, count(l, "你好", "ni hao"));
+    c.character_deleted();
+    assertEquals(1, l._words.size()); // Not entirely deleted
+    c.character_deleted();
+    assertEquals(0, l._words.size());
+    c.character_deleted();
+    // A letter was typed by mistake
+    type("nihao");
+    c.choose_best();
+    type("a");
+    c.backspace();
+    c.character_deleted();
+    c.character_deleted();
+    assertEquals(0, l._words.size());
+    // Something else was typed in between
+    type("nihao");
+    c.choose_best();
+    c.text_changed();
+    c.character_deleted();
+    c.character_deleted();
+    assertEquals(1, l._words.size());
+  }
+
+  /** The end of a sentence is deleted and typed again. */
+  @Test
+  public void correct_the_end()
+  {
+    LearnedWords l = learn();
+    type("nihaoma");
+    assertEquals("你好吗", c.choose_best());
+    c.character_deleted();
+    type("ma");
+    choose("妈");
+    assertEquals(0, count(l, "吗", "ma"));
+    assertEquals(1, count(l, "妈", "ma"));
+    assertEquals(1, count(l, "你好", "ni hao"));
+    assertEquals(1, l._pairs.size());
+    assertEquals("你好妈", first_candidate("nihaoma"));
+    // Nothing is typed again
+    l.clear();
+    type("nihaoma");
+    c.choose_best();
+    c.character_deleted();
+    c.reset();
+    assertEquals(0, count(l, "吗", "ma"));
+    assertEquals(1, count(l, "你好", "ni hao"));
+    assertEquals(0, l._pairs.size());
+    assertEquals(0, l._phrases.size());
+    // Only a part of a word is deleted
+    l.clear();
+    type("nihao");
+    c.choose_best();
+    c.character_deleted();
+    type("men");
+    choose("们");
+    assertEquals(0, count(l, "你好", "ni hao"));
+    assertEquals(1, count(l, "你们", "ni men"));
+  }
+
+  /** Characters that are typed one by one can be typed at once later. */
+  @Test
+  public void learn_words_typed_one_by_one()
+  {
+    LearnedWords l = learn();
+    assertNotEquals("曾建成", first_candidate("9364" + "5426" + "24364"));
+    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "成");
+    assertEquals("曾建成", first_candidate("9364" + "5426" + "24364"));
+    assertEquals("曾建成", first_candidate("zengjiancheng"));
+    assertEquals("曾", first_candidate("9364"));
+    assertEquals(1, l._phrases.size()); // Not "曾建"
+    assertEquals(2, l._pairs.size());
+    // The next character depends on the previous one
+    for (int i = 0; i < 5; i++)
+    {
+      type("jian");
+      choose("见");
+      c.text_changed();
+    }
+    assertEquals("见", first_candidate("5426"));
+    type_digits("9364");
+    choose("曾");
+    type_digits("5426");
+    assertEquals("建", c.candidates().get(0).text);
+    c.reset();
+    // Words
+    l.clear();
+    type_one_by_one("jinwan", "今晚", "chi", "吃", "huoguo", "火锅");
+    assertEquals(1, l._phrases.size());
+    assertEquals(2, l._pairs.size());
+    // The name is also learned without the word before it
+    l.clear();
+    type_one_by_one("women", "我们", "zeng", "曾", "tong", "彤");
+    assertEquals(2, l._phrases.size());
+    assertEquals("曾彤", first_candidate("zengtong"));
+  }
+
+  /** A character is replaced while typing a name. */
+  @Test
+  public void correct_words_typed_one_by_one()
+  {
+    LearnedWords l = learn();
+    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "城");
+    delete(1);
+    type_one_by_one("cheng", "成");
+    assertEquals("曾建成", first_candidate("zengjiancheng"));
+    assertEquals(0, count(l, "城", "cheng"));
+    assertEquals(1, l._phrases.size());
+    assertEquals(2, l._pairs.size());
+    assertEquals(3, l._words.size());
+  }
+
+  /** What was typed one by one is deleted then typed at once. */
+  @Test
+  public void delete_words_typed_one_by_one()
+  {
+    LearnedWords l = learn();
+    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "成");
+    delete(3);
+    assertEquals("曾建成", first_candidate("9364" + "5426" + "24364"));
+    // Something else is typed
+    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "城");
+    delete(3);
+    type("nihao");
+    c.choose_best();
+    c.text_changed();
+    assertEquals("曾建城", first_candidate("zengjiancheng"));
+    assertEquals(2, l._phrases.size());
+    // The same letters are converted to something else
+    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "程");
+    delete(3);
+    assertEquals(3, l._phrases.size());
+    type("zengjiancheng");
+    choose("曾建成");
+    assertEquals(2, l._phrases.size());
+    assertEquals("曾建成", first_candidate("zengjiancheng"));
+    // Only the end is deleted
+    l.clear();
+    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "成");
+    delete(1);
+    c.text_changed();
+    assertEquals(1, l._phrases.size());
+    assertEquals("曾建", first_candidate("zengjian"));
+  }
+
+  void type_one_by_one(String... pinyin_and_texts)
+  {
+    for (int i = 0; i < pinyin_and_texts.length; i += 2)
+    {
+      type(pinyin_and_texts[i]);
+      assertEquals(pinyin_and_texts[i + 1], choose(pinyin_and_texts[i + 1]));
+    }
+  }
+
+  void delete(int characters)
+  {
+    for (int i = 0; i < characters; i++)
+      c.character_deleted();
+  }
+
+  /** The cursor moved or something else was typed. */
+  @Test
+  public void words_that_are_not_consecutive()
+  {
+    LearnedWords l = learn();
+    type("zeng");
+    choose("曾");
+    c.text_changed();
+    type("jian");
+    choose("建");
+    assertEquals(2, l._words.size());
+    assertEquals(0, l._pairs.size());
+    assertEquals(0, l._phrases.size());
+    // Letters that are not converted
+    type("hello");
+    c.reset();
+    type("cheng");
+    choose("成");
+    assertEquals(3, l._words.size());
+    assertEquals(0, l._pairs.size());
+  }
+
+  /** Only short phrases are remembered. */
+  @Test
+  public void long_texts()
+  {
+    LearnedWords l = learn();
+    for (int i = 0; i < 50; i++)
+    {
+      type("ni");
+      choose("拟");
+      type("hao");
+      choose("好");
+    }
+    type("wojintianhenkaixinwomenquchifanba");
+    c.choose_best();
+    assertTrue(l._phrases.size() > 0);
+    for (LearnedWords.Phrase p : l._phrases.values())
+      assertTrue(p.syllables.length <= LearnedWords.MAX_PHRASE_LENGTH);
+    assertEquals(50, count(l, "拟", "ni"));
   }
 
   @Test
   public void dont_learn()
   {
     LearnedWords l = learn();
-    // Deleted right away
     type("ni");
     choose("拟");
-    c.other_key_pressed(true);
-    c.reset();
-    assertEquals(0, l._words.size());
-    // Learned when something else is typed
-    type("ni");
-    choose("拟");
-    c.other_key_pressed(false);
     assertEquals(1, l._words.size());
     // Not converted
     type("hello");
@@ -289,8 +518,12 @@ public class PinyinComposerTest
     c.set_learned_words(l, false);
     type("wo");
     c.choose_best();
+    type("hao");
+    choose("好");
+    c.character_deleted();
     c.reset();
     assertEquals(1, l._words.size());
+    assertEquals(0, l._pairs.size());
     assertEquals("拟", first_candidate("ni"));
     // Disabled
     c.set_learned_words(null, true);
@@ -309,12 +542,15 @@ public class PinyinComposerTest
     type("wo");
     c.choose_best();
     c.set_learned_words(l, false);
+    c.character_deleted();
     assertEquals(1, l._words.size());
     type("ni");
     c.choose_best();
     c.set_learned_words(l, true);
-    c.reset();
-    assertEquals(1, l._words.size());
+    type("hao");
+    c.choose_best();
+    assertEquals(2, l._words.size());
+    assertEquals(0, l._pairs.size());
   }
 
   @Test
