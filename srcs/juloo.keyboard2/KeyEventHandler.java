@@ -8,7 +8,9 @@ import android.view.KeyEvent;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
+import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
 import juloo.keyboard2.pinyin.PinyinCandidatesView;
 import juloo.keyboard2.pinyin.PinyinComposer;
 import juloo.keyboard2.pinyin.PinyinDecoder;
@@ -129,7 +131,16 @@ public final class KeyEventHandler
     _next_last_action = LastAction.OTHER;
     Pointers.Modifiers old_mods = _mods;
     update_meta_state(mods);
-    if (!handle_composition(key)) switch (key.getKind())
+    handle_key(key);
+    update_meta_state(old_mods);
+    _last_action = _next_last_action;
+  }
+
+  void handle_key(KeyValue key)
+  {
+    if (handle_composition(key))
+      return;
+    switch (key.getKind())
     {
       case Char: send_text(String.valueOf(key.getChar())); break;
       case String: send_text(key.getString()); break;
@@ -141,9 +152,9 @@ public final class KeyEventHandler
       case Slider: handle_slider(key.getSlider(), key.getSliderRepeat(), false); break;
       case Macro: evaluate_macro(key.getMacro()); break;
       case Stateful: handle_stateful(key.getStateful()); break;
+      // The Pinyin input method is not enabled
+      case Pinyin: send_text(String.valueOf(key.getPinyin())); break;
     }
-    update_meta_state(old_mods);
-    _last_action = _next_last_action;
   }
 
   @Override
@@ -227,16 +238,30 @@ public final class KeyEventHandler
       KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON | KeyEvent.META_META_ON;
     if (_pinyin == null)
       return false;
-    if (key.getKind() == KeyValue.Kind.Char
-        && (_meta_state & system_mods) == 0
-        && _pinyin.accepts(key.getChar()))
+    switch (key.getKind())
     {
-      _pinyin.type(key.getChar());
-      composition_changed();
-      return true;
+      case Char:
+        if ((_meta_state & system_mods) != 0
+            || !_pinyin.accepts(key.getChar()))
+          break;
+        _pinyin.type(key.getChar());
+        composition_changed();
+        return true;
+      case Pinyin:
+        // There's nothing to separate at the beginning
+        if (!_pinyin.is_composing()
+            && key.getPinyin() == PinyinDecoder.SEPARATOR)
+          return true;
+        _pinyin.type(key.getPinyin());
+        composition_changed();
+        return true;
     }
     if (!_pinyin.is_composing())
+    {
+      _pinyin.other_key_pressed(key.getKind() == KeyValue.Kind.Editing
+          && key.getEditing() == KeyValue.Editing.BACKSPACE);
       return false;
+    }
     switch (key.getKind())
     {
       // Punctuation and other symbols confirm the best candidate
@@ -271,6 +296,10 @@ public final class KeyEventHandler
           return true;
         }
         return false; // Might be switching to the numeric layout
+      case Stateful:
+        if (key.getStateful().pinyin_choice_index() != -1)
+          return false; // See [pinyin_choice_entered]
+        break;
       case Modifier:
       case Compose_pending:
       case Macro: // Each keys will be handled separately
@@ -279,6 +308,47 @@ public final class KeyEventHandler
     }
     finish_composition();
     return false;
+  }
+
+  /** Punctuation typed by the keys that choose how a syllable is read when
+      there is nothing to choose. */
+  static final String[] PINYIN_PUNCTUATION = new String[]{
+    "？", "！", "、", "：", "；", "……"
+  };
+
+  List<PinyinDecoder.Choice> pinyin_choices()
+  {
+    return is_composing() ? _pinyin.syllable_choices() :
+      Collections.<PinyinDecoder.Choice>emptyList();
+  }
+
+  /** Symbol of the key that enters the choice [i]. */
+  public String pinyin_choice_symbol(int i)
+  {
+    List<PinyinDecoder.Choice> choices = pinyin_choices();
+    if (choices.size() == 0)
+      return PINYIN_PUNCTUATION[i];
+    return (i < choices.size()) ? choices.get(i).letters : "";
+  }
+
+  void pinyin_choice_entered(int i)
+  {
+    List<PinyinDecoder.Choice> choices = pinyin_choices();
+    if (choices.size() == 0)
+      handle_key(KeyValue.makeStringKey(PINYIN_PUNCTUATION[i]));
+    else if (i < choices.size())
+    {
+      _pinyin.choose_syllable(choices.get(i));
+      composition_changed();
+    }
+  }
+
+  /** The dictionary or the learned words were loaded while typing, which might
+      change what is shown in the editor. */
+  public void pinyin_data_loaded()
+  {
+    if (is_composing())
+      composition_changed();
   }
 
   /** Update the composing text in the editor. */
@@ -503,6 +573,14 @@ public final class KeyEventHandler
       case Complete_third:
       case Complete_emoji:
         suggestion_entered(st.toString());
+        break;
+      case Pinyin_choice_1:
+      case Pinyin_choice_2:
+      case Pinyin_choice_3:
+      case Pinyin_choice_4:
+      case Pinyin_choice_5:
+      case Pinyin_choice_6:
+        pinyin_choice_entered(st.pinyin_choice_index());
         break;
     }
   }

@@ -107,6 +107,7 @@ public final class KeyValue implements Comparable<KeyValue>
     Slider, // [_payload] is a [KeyValue.Slider], value is slider repeatition.
     Macro, // [_payload] is a [KeyValue.Macro], value is unused.
     Stateful, // [_payload] is a [KeyValue.Stateful], value is the query.
+    Pinyin, // Value is the character to pass to [PinyinComposer].
   }
 
   private static final int FLAGS_OFFSET = 20;
@@ -247,6 +248,12 @@ public final class KeyValue implements Comparable<KeyValue>
     return (Stateful)_payload;
   }
 
+  /** Defined only when [getKind() == Kind.Pinyin]. */
+  public char getPinyin()
+  {
+    return (char)(_code & VALUE_BITS);
+  }
+
   /* Update the char and the symbol. */
   public KeyValue withChar(char c)
   {
@@ -278,6 +285,7 @@ public final class KeyValue implements Comparable<KeyValue>
       case Modifier:
       case Editing:
       case Placeholder:
+      case Pinyin:
         if (symbol.length() > 1)
           flags |= FLAG_SMALLER_FONT;
         return new KeyValue(symbol, _code, _code, flags);
@@ -434,6 +442,13 @@ public final class KeyValue implements Comparable<KeyValue>
   private static KeyValue statefulKey(Stateful st)
   {
     return new KeyValue(st, Kind.Stateful, 0, FLAG_SMALLER_FONT | FLAG_SPECIAL);
+  }
+
+  /** A key of the Pinyin input method. [c] is either a digit, which stands for
+      any of the letters in [symbol], or the syllable separator. */
+  private static KeyValue pinyinKey(String symbol, char c)
+  {
+    return new KeyValue(symbol, Kind.Pinyin, c, FLAG_SMALLER_FONT);
   }
 
   public static KeyValue makeStringKey(String str)
@@ -661,6 +676,21 @@ public final class KeyValue implements Comparable<KeyValue>
       case "complete_second": return statefulKey(Stateful.Complete_second);
       case "complete_third": return statefulKey(Stateful.Complete_third);
       case "complete_emoji": return statefulKey(Stateful.Complete_emoji);
+      case "pinyin_abc": return pinyinKey("ABC", '2');
+      case "pinyin_def": return pinyinKey("DEF", '3');
+      case "pinyin_ghi": return pinyinKey("GHI", '4');
+      case "pinyin_jkl": return pinyinKey("JKL", '5');
+      case "pinyin_mno": return pinyinKey("MNO", '6');
+      case "pinyin_pqrs": return pinyinKey("PQRS", '7');
+      case "pinyin_tuv": return pinyinKey("TUV", '8');
+      case "pinyin_wxyz": return pinyinKey("WXYZ", '9');
+      case "pinyin_separator": return pinyinKey("分词", '\'');
+      case "pinyin_choice_1": return statefulKey(Stateful.Pinyin_choice_1);
+      case "pinyin_choice_2": return statefulKey(Stateful.Pinyin_choice_2);
+      case "pinyin_choice_3": return statefulKey(Stateful.Pinyin_choice_3);
+      case "pinyin_choice_4": return statefulKey(Stateful.Pinyin_choice_4);
+      case "pinyin_choice_5": return statefulKey(Stateful.Pinyin_choice_5);
+      case "pinyin_choice_6": return statefulKey(Stateful.Pinyin_choice_6);
       case "hide_self": return eventKey("⊻", Event.HIDE_SELF, FLAG_SMALLER_FONT);
       case "change_dictionary": return eventKey(0xE01D, Event.CHANGE_DICTIONARY, 0);
 
@@ -940,7 +970,21 @@ public final class KeyValue implements Comparable<KeyValue>
     Complete_first,
     Complete_second,
     Complete_third,
-    Complete_emoji;
+    Complete_emoji,
+    // Choose how a syllable is read
+    Pinyin_choice_1,
+    Pinyin_choice_2,
+    Pinyin_choice_3,
+    Pinyin_choice_4,
+    Pinyin_choice_5,
+    Pinyin_choice_6;
+
+    /** Starts at 0. [-1] for the other keys. */
+    public int pinyin_choice_index()
+    {
+      int i = ordinal() - Pinyin_choice_1.ordinal();
+      return (i < 0) ? -1 : i;
+    }
 
     @Override
     public String toString()

@@ -24,6 +24,22 @@ public class KeyValueTest
   }
 
   @Test
+  public void pinyin()
+  {
+    KeyValue k = KeyValue.getKeyByName("pinyin_pqrs");
+    assertEquals(KeyValue.Kind.Pinyin, k.getKind());
+    assertEquals('7', k.getPinyin());
+    assertEquals("PQRS", k.getString());
+    assertEquals('7', k.withSymbol("foo").getPinyin());
+    assertEquals('\'', KeyValue.getKeyByName("pinyin_separator").getPinyin());
+    for (int i = 0; i < 6; i++)
+      assertEquals(i, KeyValue.getKeyByName("pinyin_choice_" + (i + 1))
+          .getStateful().pinyin_choice_index());
+    assertEquals(-1, KeyValue.getKeyByName("complete_emoji")
+        .getStateful().pinyin_choice_index());
+  }
+
+  @Test
   public void numpad_script()
   {
     assertEquals(apply_numpad_script("hindu-arabic"), "٠١٢٣٤٥٦٧٨٩");

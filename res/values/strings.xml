@@ -40,6 +40,11 @@
     <string name="pref_space_bar_auto_complete_summary">Enter the best suggestion by pressing space</string>
     <string name="pref_suggestions_add_space_title">Automatically add a space</string>
     <string name="pref_suggestions_add_space_summary">Add a space character after the selected word</string>
+    <string name="pref_category_pinyin">Pinyin</string>
+    <string name="pref_pinyin_learning_title">Learn the words you type</string>
+    <string name="pref_pinyin_learning_summary">The words you use often are shown first. They are stored on this device only. Nothing is learned from passwords and private browsing.</string>
+    <string name="pref_pinyin_clear_title">Forget the learned words</string>
+    <string name="pref_pinyin_clear_confirm">Forget all the words learned from what you typed? This can\'t be undone.</string>
     <string name="pref_category_typing">Typing</string>
     <string name="pref_swipe_dist_title">Swiping distance</string>
     <string name="pref_swipe_dist_summary">Distance of characters in the corners of the keys (%s)</string>

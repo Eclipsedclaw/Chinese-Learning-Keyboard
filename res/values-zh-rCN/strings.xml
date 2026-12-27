@@ -159,6 +159,11 @@
     <string name="dictionaries_download_failed">下载失败: 请授予网络访问权限</string>
     <string name="pref_split_layout_wide">在宽屏上</string>
     <string name="pref_category_suggestions">建议</string>
+    <string name="pref_category_pinyin">拼音</string>
+    <string name="pref_pinyin_learning_title">学习您输入的词语</string>
+    <string name="pref_pinyin_learning_summary">优先显示您常用的词语。数据仅保存在本设备上。不会从密码和无痕浏览中学习。</string>
+    <string name="pref_pinyin_clear_title">清除已学习的词语</string>
+    <string name="pref_pinyin_clear_confirm">要清除从您的输入中学习到的所有词语吗？此操作无法撤销。</string>
     <string name="pref_theme_e_everforestlight">Everforest Light</string>
     <string name="pref_theme_e_cobalt">钴蓝</string>
     <string name="pref_portrait_unfolded">竖屏展开模式</string>

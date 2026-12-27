@@ -51,6 +51,15 @@ def preferences():
            summary="@string/pref_suggestions_add_space_summary"),
     ]),
 
+    Category("pref_category_pinyin", [
+      Bool("pinyin_learning", True, title="pref_pinyin_learning_title",
+           summary="@string/pref_pinyin_learning_summary"),
+      Custom("juloo.keyboard2.prefs.ClearLearnedWordsPreference",
+             attrs={ "android:dialogMessage":
+                    "@string/pref_pinyin_clear_confirm" },
+             title="pref_pinyin_clear_title"),
+    ]),
+
     Category("pref_category_typing", [
       One_of("swipe_dist", [
         ("5", "pref_swipe_dist_e_very_short"),

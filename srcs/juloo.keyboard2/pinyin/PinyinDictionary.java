@@ -11,15 +11,20 @@ import java.util.Map;
     Costs are [-log(probability)] in tenths of a nat. The lower the better.
 
     Words are designated by their length and their row in the table of the words
-    of that length. Tables are sorted by syllables first, then by cost. */
+    of that length. Tables are sorted by syllables first, then by cost.
+    [word_id()] encodes both into a single integer. */
 public final class PinyinDictionary
 {
-  /** Word ID of words that are not in the language model. Also used when there
-      is no previous word. */
+  /** ID in the language model of the words that are not part of it. Also used
+      when there is no previous word. */
   public static final int LM_NONE = 0;
 
-  /** Longest syllables, eg. "zhuang". */
-  public static final int MAX_SYLLABLE_LEN = 6;
+  /** A value for word IDs that doesn't designate a word. */
+  public static final int NO_WORD = 0;
+
+  /** Every word cost include this constant, see [build_dict.py]. It makes long
+      words preferred over several shorter words. */
+  static final int COST_PER_WORD = 25;
 
   static final int VERSION = 1;
   static final String MAGIC = "UKPINYIN";
@@ -42,11 +47,11 @@ public final class PinyinDictionary
   final int _pair_next;
   final int _pair_gains;
 
-  /** Complete syllables and prefix of syllables to the range of matching
-      syllable IDs, encoded with [range()]. Syllable IDs are sorted
-      alphabetically, which makes every prefix a contiguous range. */
-  final Map<String, Integer> _syllables = new HashMap<String, Integer>();
-  final Map<String, Integer> _prefixes = new HashMap<String, Integer>();
+  /** Syllables indexed by their ID. IDs are sorted alphabetically. */
+  final String[] _syllables;
+  final Map<String, Integer> _syllable_ids = new HashMap<String, Integer>();
+  /** Tree containing the letters of every syllables. */
+  final Node _tree = new Node("");
 
   /** Raises [IllegalArgumentException] if the data is not valid. */
   public PinyinDictionary(byte[] data)
@@ -60,15 +65,16 @@ public final class PinyinDictionary
       int o = MAGIC.length();
       if (u8(o++) != VERSION)
         throw new IllegalArgumentException("Unsupported version");
-      int syllables_count = u16(o);
+      _syllables = new String[u16(o)];
       o += 2;
-      for (int i = 0; i < syllables_count; i++)
+      for (int i = 0; i < _syllables.length; i++)
       {
         int len = u8(o++);
         StringBuilder b = new StringBuilder();
         for (int j = 0; j < len; j++)
           b.append((char)u8(o++));
-        add_syllable(b.toString(), i);
+        _syllables[i] = b.toString();
+        add_syllable(_syllables[i], i);
       }
       // Common alternative spelling
       add_alias("lue", "lve");
@@ -109,85 +115,74 @@ public final class PinyinDictionary
 
   void add_syllable(String s, int id)
   {
-    _syllables.put(s, range(id, id));
-    for (int len = 1; len < s.length(); len++)
+    _syllable_ids.put(s, id);
+    Node n = _tree;
+    for (int i = 0; i < s.length(); i++)
     {
-      String p = s.substring(0, len);
-      Integer r = _prefixes.get(p);
-      _prefixes.put(p, range(r == null ? id : range_first(r), id));
+      n = n.add(s.charAt(i));
+      if (n.first == -1)
+        n.first = id;
+      n.last = id;
     }
+    n.id = id;
   }
 
   void add_alias(String alias, String s)
   {
-    Integer r = _syllables.get(s);
-    if (r != null && !_syllables.containsKey(alias))
-      _syllables.put(alias, r);
+    Integer id = _syllable_ids.get(s);
+    if (id == null || _syllable_ids.containsKey(alias))
+      return;
+    _syllable_ids.put(alias, id);
+    Node n = _tree;
+    for (int i = 0; i < alias.length(); i++)
+      n = n.add(alias.charAt(i));
+    n.id = id;
   }
 
-  /** Range of syllable IDs, both ends are included. */
-  static int range(int first, int last) { return (first << 16) | last; }
-  static int range_first(int r) { return r >>> 16; }
-  static int range_last(int r) { return r & 0xFFFF; }
-
-  /** The range that contains only the syllable [s] or [-1]. */
+  /** ID of the syllable [s] or [-1]. */
   public int find_syllable(String s)
   {
-    Integer r = _syllables.get(s);
-    return (r == null) ? -1 : r;
+    Integer id = _syllable_ids.get(s);
+    return (id == null) ? -1 : id;
   }
 
-  /** The range of syllables starting with [s] and longer than [s]. Returns [-1]
-      if there are none. */
-  public int find_prefix(String s)
+  /** Find a word from its text and its syllables. Returns [NO_WORD] if it
+      doesn't exist. */
+  public int find_word(String text, String[] syllables)
   {
-    Integer r = _prefixes.get(s);
-    return (r == null) ? -1 : r;
-  }
-
-  /** Find the rows of the table of words of length [n] that are pronounced with
-      the first [n] elements of [syllables]. Each element is a range, as
-      returned by [find_syllable] and [find_prefix]. The rows are passed to [m]
-      in order. They are contiguous and sorted by cost only if every ranges
-      contain a single syllable. */
-  public void match(int n, int[] syllables, Matcher m)
-  {
+    int n = syllables.length;
+    if (n == 0 || n > max_word_len)
+      return NO_WORD;
     int lo = 0;
     int hi = _count[n];
-    int col = 0;
-    boolean single = true;
-    // As long as the previous columns contain a single value, the current
-    // column is sorted.
-    while (col < n && single && lo < hi)
+    for (int col = 0; col < n; col++)
     {
-      int first = range_first(syllables[col]);
-      int last = range_last(syllables[col]);
-      lo = lower_bound(n, col, lo, hi, first);
-      hi = lower_bound(n, col, lo, hi, last + 1);
-      single = first == last;
-      col++;
+      int id = find_syllable(syllables[col]);
+      if (id == -1)
+        return NO_WORD;
+      lo = lower_bound(n, col, lo, hi, id);
+      hi = lower_bound(n, col, lo, hi, id + 1);
     }
     for (int row = lo; row < hi; row++)
-    {
-      boolean ok = true;
-      for (int c = col; c < n && ok; c++)
-      {
-        int s = key(n, row, c);
-        ok = s >= range_first(syllables[c]) && s <= range_last(syllables[c]);
-      }
-      if (ok && !m.matched(row))
-        return;
-    }
+      if (word(n, row).equals(text))
+        return word_id(n, row);
+    return NO_WORD;
   }
 
+  /** Encode the length and the row of a word into an ID. */
+  public static int word_id(int n, int row) { return (n << 24) | row; }
+  public static int word_length(int word) { return word >>> 24; }
+  public static int word_row(int word) { return word & 0xFFFFFF; }
+
   /** The first row in the range [lo, hi) for which the syllable at column [col]
-      is greater than or equal to [syllable]. */
+      is greater than or equal to [syllable]. The rows must have the same
+      syllables in the previous columns. */
   int lower_bound(int n, int col, int lo, int hi, int syllable)
   {
     while (lo < hi)
     {
       int mid = (lo + hi) >>> 1;
-      if (key(n, mid, col) < syllable)
+      if (syllable(n, mid, col) < syllable)
         lo = mid + 1;
       else
         hi = mid;
@@ -195,12 +190,16 @@ public final class PinyinDictionary
     return lo;
   }
 
-  int key(int n, int row, int col)
+  /** ID of the syllable at position [col] in a word. */
+  int syllable(int n, int row, int col)
   {
     return u16(_keys[n] + (row * n + col) * 2);
   }
 
-  public String word(int n, int row)
+  /** Text of a word. */
+  public String word(int word) { return word(word_length(word), word_row(word)); }
+
+  String word(int n, int row)
   {
     StringBuilder b = new StringBuilder(n);
     int o = _words[n] + row * n * 2;
@@ -215,14 +214,14 @@ public final class PinyinDictionary
     return u8(_costs[n] + row);
   }
 
-  /** Word ID in the language model. */
+  /** ID in the language model. */
   public int lm_id(int n, int row)
   {
     return u16(_lm_ids[n] + row * 2);
   }
 
   /** What to add to the cost of the word [next] when it comes after the word
-      [prev]. Might be negative. */
+      [prev]. Arguments are IDs in the language model. Might be negative. */
   public int pair_cost(int prev, int next)
   {
     int backoff = u8(_backoff + prev);
@@ -248,9 +247,27 @@ public final class PinyinDictionary
   int u16(int o) { return (u8(o) << 8) | u8(o + 1); }
   int u32(int o) { return (u16(o) << 16) | u16(o + 2); }
 
-  public static interface Matcher
+  /** A sequence of letters that starts some syllables. */
+  static final class Node
   {
-    /** Return [false] to stop the search. */
-    public boolean matched(int row);
+    final String letters;
+    /** Indexed by letters, starting at 'a'. Elements might be [null]. */
+    final Node[] next = new Node[26];
+    /** ID of the syllable or [-1] if [letters] is not a complete syllable. */
+    int id = -1;
+    /** Range of the IDs of the syllables that start with [letters], both ends
+        are included. [-1] if there's none. */
+    int first = -1;
+    int last = -1;
+
+    Node(String l) { letters = l; }
+
+    Node add(char c)
+    {
+      int i = c - 'a';
+      if (next[i] == null)
+        next[i] = new Node(letters + c);
+      return next[i];
+    }
   }
 }

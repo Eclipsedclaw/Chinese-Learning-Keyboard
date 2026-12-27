@@ -202,6 +202,17 @@ Value           | Meaning
 `complete_third`  | Enter the third best suggestion (the left one)
 `complete_emoji`  | Enter the emoji suggestion
 
+## Pinyin
+These keys are for layouts with `script="pinyin"`, which convert Pinyin to Chinese characters. The layout can also contain regular letters, which are never ambiguous.
+
+Value              | Meaning
+:----------------- | :------
+`pinyin_abc`, `pinyin_def`, `pinyin_ghi`, `pinyin_jkl`, `pinyin_mno`, `pinyin_pqrs`, `pinyin_tuv`, `pinyin_wxyz` | Any of the letters in the name. The right letter is guessed from the entire input.
+`pinyin_separator` | Separates two syllables, like `'`.
+`pinyin_choice_1` - `pinyin_choice_6` | Choose how the next syllable is read. The most likely reading comes first. Types `？`, `！`, `、`, `：`, `；` and `……` when there is nothing to choose.
+
+On a layout that contains `pinyin_abc`, passwords are typed using the first layout from the settings on which latin letters can be typed.
+
 ## Unused
 These keys are known to do nothing.
 

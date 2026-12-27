@@ -29,6 +29,7 @@ import juloo.cdict.Cdict;
 import juloo.keyboard2.dict.Dictionaries;
 import juloo.keyboard2.dict.DictionariesActivity;
 import juloo.keyboard2.dict.DictionarySwitcher;
+import juloo.keyboard2.pinyin.LearnedWordsStorage;
 import juloo.keyboard2.pinyin.PinyinCandidatesView;
 import juloo.keyboard2.pinyin.PinyinComposer;
 import juloo.keyboard2.pinyin.PinyinDictionary;
@@ -47,6 +48,10 @@ public class Keyboard2 extends InputMethodService
   private PinyinCandidatesView _pinyin_candidates_view;
   private final PinyinComposer _pinyin = new PinyinComposer();
   private boolean _pinyin_dictionary_requested = false;
+  private LearnedWordsStorage _learned_pinyin_words;
+  /** [null] until it is loaded. Loaded only once even if the service is
+      restarted. */
+  private static PinyinDictionary _pinyin_dictionary = null;
   private Suggestions _suggestions;
   private KeyEventHandler _keyeventhandler;
   /** If not 'null', the layout to use instead of [_config.current_layout]. */
@@ -83,7 +88,30 @@ public class Keyboard2 extends InputMethodService
       layout = _config.layouts.get(layout_i);
     if (layout == null)
       layout = _localeTextLayout;
+    if (!_config.editor_config.should_compose && requires_pinyin(layout))
+      layout = latin_text_layout();
     return layout;
+  }
+
+  /** Whether letters can't be typed on this layout without the Pinyin input
+      method. This is the case when several letters are on the same key. */
+  static boolean requires_pinyin(KeyboardData layout)
+  {
+    return layout.getKeys().containsKey(KeyValue.getKeyByName("pinyin_abc"));
+  }
+
+  /** The first layout on which latin letters can be typed. This is used for
+      typing passwords. */
+  KeyboardData latin_text_layout()
+  {
+    KeyValue a = KeyValue.getKeyByName("a");
+    for (KeyboardData l : _config.layouts)
+    {
+      KeyboardData layout = (l == null) ? _localeTextLayout : l;
+      if (!requires_pinyin(layout) && layout.getKeys().containsKey(a))
+        return layout;
+    }
+    return loadLayout(R.xml.latn_qwerty_us);
   }
 
   /** Layout currently visible. */
@@ -148,6 +176,7 @@ public class Keyboard2 extends InputMethodService
     _handler = new Handler(getMainLooper());
     _foldStateTracker = new FoldStateTracker(this);
     _dictionaries = Dictionaries.instance(this);
+    _learned_pinyin_words = LearnedWordsStorage.instance(this);
     Config.initGlobalConfig(prefs, getResources(),
         _foldStateTracker.isUnfolded(), _dictionaries);
     _config = Config.globalConfig();
@@ -248,6 +277,7 @@ public class Keyboard2 extends InputMethodService
     if (enabled)
     {
       load_pinyin_dictionary();
+      refresh_learned_pinyin_words();
       _pinyin_candidates_view.refresh_config(_config);
       refresh_pinyin_candidates();
     }
@@ -259,6 +289,29 @@ public class Keyboard2 extends InputMethodService
   {
     _pinyin_candidates_view.set_candidates(_pinyin.reading(),
         _pinyin.candidates());
+    // The label of some keys depend on what is being typed
+    _keyboard_layout_view.invalidate();
+  }
+
+  /** Called when the dictionary or the learned words are loaded. */
+  private void pinyin_data_loaded()
+  {
+    refresh_learned_pinyin_words();
+    _keyeventhandler.pinyin_data_loaded();
+    refresh_pinyin_candidates();
+  }
+
+  /** Use the words that were already typed to sort the candidates and learn new
+      ones, unless this is disabled in the settings. The dictionary must be
+      loaded first. */
+  private void refresh_learned_pinyin_words()
+  {
+    if (_config.pinyin_learning && _pinyin_dictionary != null)
+      _learned_pinyin_words.load(_pinyin_dictionary,
+          () -> { pinyin_data_loaded(); });
+    _pinyin.set_learned_words(
+        _config.pinyin_learning ? _learned_pinyin_words.words() : null,
+        _config.editor_config.should_learn);
   }
 
   /** Load the Pinyin dictionary in the background the first time it is needed.
@@ -268,14 +321,20 @@ public class Keyboard2 extends InputMethodService
     if (_pinyin_dictionary_requested)
       return;
     _pinyin_dictionary_requested = true;
+    if (_pinyin_dictionary != null)
+    {
+      _pinyin.set_dictionary(_pinyin_dictionary);
+      return;
+    }
     new Thread(() -> {
       try
       {
         final PinyinDictionary dict = new PinyinDictionary(
             Utils.read_all_bytes(getAssets().open("pinyin.dict")));
         _handler.post(() -> {
+          _pinyin_dictionary = dict;
           _pinyin.set_dictionary(dict);
-          refresh_pinyin_candidates();
+          pinyin_data_loaded();
         });
       }
       catch (Exception e)
@@ -439,6 +498,8 @@ public class Keyboard2 extends InputMethodService
   {
     super.onFinishInputView(finishingInput);
     _keyeventhandler.finish_composition();
+    _pinyin.reset(); // The last words that were typed are not learned before
+    _learned_pinyin_words.save();
     _keyboard_layout_view.reset();
   }
 
@@ -633,6 +694,13 @@ public class Keyboard2 extends InputMethodService
         case Complete_second: return _suggestions.suggestions[1];
         case Complete_third: return _suggestions.suggestions[2];
         case Complete_emoji: return _suggestions.emoji_suggestion;
+        case Pinyin_choice_1:
+        case Pinyin_choice_2:
+        case Pinyin_choice_3:
+        case Pinyin_choice_4:
+        case Pinyin_choice_5:
+        case Pinyin_choice_6:
+          return _keyeventhandler.pinyin_choice_symbol(q.pinyin_choice_index());
       }
       return "";
     }

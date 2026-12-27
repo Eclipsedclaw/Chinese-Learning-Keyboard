@@ -41,6 +41,8 @@ public final class EditorConfig
   public boolean should_show_candidates_view;
   /** Whether letters can be converted to an other script. */
   public boolean should_compose;
+  /** Whether what is typed can be remembered. */
+  public boolean should_learn;
 
   public EditorConfig() {}
 
@@ -104,6 +106,8 @@ public final class EditorConfig
     /* Suggestions */
     should_show_candidates_view = CandidatesView.should_show(info);
     should_compose = !numeric_layout && !is_password(info);
+    should_learn = should_compose
+      && (options & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
   }
 
   static boolean is_password(EditorInfo info)

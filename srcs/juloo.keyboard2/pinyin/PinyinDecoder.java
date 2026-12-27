@@ -1,7 +1,6 @@
 package juloo.keyboard2.pinyin;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -12,14 +11,25 @@ import java.util.Set;
 
     The input is a sequence of lower case letters that is not divided into
     syllables or words. It is divided in every possible ways and the most likely
-    sequence of words is searched using the costs from [PinyinDictionary].
+    sequence of words is searched using the costs from [PinyinDictionary] and
+    [LearnedWords].
+
+    Digits stand for any of the letters that are written on the corresponding
+    key of a phone, for example "64" is either "mi" or "ni". They can be mixed
+    with letters.
 
     Syllables can be abbreviated to their initial consonant ("zg" for "zhong
-    guo") and the last syllable can be incomplete ("zhongg"). The apostrophe
-    separates syllables explicitly ("xi'an"). */
+    guo") and the last syllable can be incomplete ("zhongg"). Digits can't be
+    abbreviated because it would match too many words. The apostrophe separates
+    syllables explicitly ("xi'an"). */
 public final class PinyinDecoder
 {
   public static final char SEPARATOR = '\'';
+
+  /** Letters that each digit stands for. */
+  static final String[] PHONE_KEYS = new String[]{
+    "", "", "abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"
+  };
 
   /** Penalties make sure that abbreviations and incomplete syllables are not
       preferred over fully typed syllables. */
@@ -30,29 +40,73 @@ public final class PinyinDecoder
 
   /** Number of sequences of words that are considered for each position. */
   static final int BEAM_SIZE = 12;
-  /** Number of homophones considered when searching for the best sentence. */
+  /** Number of words with the same start and end that are considered when
+      searching for the best sentence. */
   static final int MAX_HOMOPHONES = 24;
   /** Max number of candidates with the same number of letters. */
-  static final int MAX_CANDIDATES_EXACT = 200;
-  static final int MAX_CANDIDATES_INCOMPLETE = 40;
+  static final int MAX_CANDIDATES = 200;
+
+  final PinyinDictionary _dict;
+  /** Might be [null]. */
+  final LearnedWords _learned;
+
+  public PinyinDecoder(PinyinDictionary dict, LearnedWords learned)
+  {
+    _dict = dict;
+    _learned = learned;
+  }
+
+  /** [syllables] are the syllables at the beginning of [input] that are already
+      known. They must be present in [input]. [previous] is the ID of the word
+      before the input or [NO_WORD]. */
+  public Result decode(String input, List<String> syllables, int previous)
+  {
+    if (input.length() == 0)
+      return Result.EMPTY;
+    return this.new Search(input, syllables, previous).result();
+  }
 
   public static final class Candidate
   {
     public final String text;
     /** Number of characters from the input that are replaced by [text]. */
     public final int length;
-    /** ID of the last word of [text], used as context for the next words. */
-    public final int lm_id;
+    /** IDs of the words that make up [text]. [NO_WORD] stands for something
+        that is not a word. */
+    public final int[] words;
 
-    Candidate(String text_, int length_, int lm_id_)
+    Candidate(String text_, int length_, int[] words_)
     {
       text = text_;
       length = length_;
-      lm_id = lm_id_;
+      words = words_;
     }
 
     @Override
     public String toString() { return text + "/" + length; }
+  }
+
+  /** A possible reading of the next syllable. */
+  public static final class Choice
+  {
+    public final String letters;
+    /** Position in the input. */
+    public final int start;
+    /** Whether this is an entire syllable. Otherwise, more letters are expected
+        after it. */
+    public final boolean complete;
+    final int cost;
+
+    Choice(String l, int s, boolean complete_, int c)
+    {
+      letters = l;
+      start = s;
+      complete = complete_;
+      cost = c;
+    }
+
+    @Override
+    public String toString() { return letters; }
   }
 
   public static final class Result
@@ -63,72 +117,39 @@ public final class PinyinDecoder
     public final List<Candidate> candidates;
     /** The input separated into syllables, for showing to the user. */
     public final String reading;
+    /** The input with the digits replaced by the most likely letters. */
+    public final String letters;
+    final Search _search;
+    List<Choice> _choices = null;
 
-    Result(List<Candidate> c, String r) { candidates = c; reading = r; }
-
-    static final Result EMPTY =
-      new Result(Collections.<Candidate>emptyList(), "");
-  }
-
-  final PinyinDictionary _dict;
-
-  public PinyinDecoder(PinyinDictionary dict) { _dict = dict; }
-
-  /** [context] is the ID of the word before the input. */
-  public Result decode(String input, int context)
-  {
-    int len = input.length();
-    if (len == 0)
-      return Result.EMPTY;
-    List<List<Syllable>> syllables = find_syllables(input);
-    List<List<Word>> words = new ArrayList<List<Word>>();
-    for (int i = 0; i < len; i++)
-      words.add(find_words(syllables, i));
-    State best = find_sentence(input, words, context);
-    List<Candidate> candidates = new ArrayList<Candidate>();
-    Set<String> seen = new HashSet<String>();
-    Candidate sentence = new Candidate(best.text(), len, best.lm_id);
-    candidates.add(sentence);
-    seen.add(sentence.text);
-    add_word_candidates(candidates, seen, words.get(0), context);
-    return new Result(candidates, best.reading(input));
-  }
-
-  /** Syllables that start at each position. */
-  List<List<Syllable>> find_syllables(String input)
-  {
-    int len = input.length();
-    List<List<Syllable>> res = new ArrayList<List<Syllable>>();
-    for (int i = 0; i < len; i++)
+    Result(List<Candidate> c, String r, String l, Search s)
     {
-      List<Syllable> l = new ArrayList<Syllable>();
-      res.add(l);
-      int max = Math.min(PinyinDictionary.MAX_SYLLABLE_LEN, len - i);
-      for (int n = 1; n <= max && input.charAt(i + n - 1) != SEPARATOR; n++)
-      {
-        String s = input.substring(i, i + n);
-        int end = i + n;
-        // Skip the separators
-        int next = end;
-        while (next < len && input.charAt(next) == SEPARATOR)
-          next++;
-        int r = _dict.find_syllable(s);
-        if (r != -1)
-        {
-          l.add(new Syllable(next, r, 0));
-          continue;
-        }
-        r = _dict.find_prefix(s);
-        if (r == -1)
-          break;
-        if (end == len)
-          l.add(new Syllable(next, r, COST_INCOMPLETE));
-        else if (is_initial(s) && !is_vowel(input.charAt(end)))
-          l.add(new Syllable(next, r, COST_ABBREVIATED));
-      }
+      candidates = c;
+      reading = r;
+      letters = l;
+      _search = s;
     }
-    return res;
+
+    /** Possible readings of the first syllable that is not known yet, the most
+        likely first. */
+    public List<Choice> choices()
+    {
+      if (_choices == null)
+        _choices = (_search == null) ? Collections.<Choice>emptyList()
+          : _search.find_choices(reading);
+      return _choices;
+    }
+
+    static final Result EMPTY = not_converted("");
+
+    /** Used when there's no dictionary. */
+    static Result not_converted(String input)
+    {
+      return new Result(Collections.<Candidate>emptyList(), input, input, null);
+    }
   }
+
+  static boolean is_digit(char c) { return c >= '2' && c <= '9'; }
 
   static boolean is_vowel(char c)
   {
@@ -141,244 +162,587 @@ public final class PinyinDecoder
       && (s.length() == 1 || (s.length() == 2 && s.charAt(1) == 'h'));
   }
 
-  /** Words that start at position [start]. */
-  List<Word> find_words(List<List<Syllable>> syllables, int start)
+  /** Letters that can follow [nodes] and that are typed with [c]. The order is
+      alphabetical. */
+  static List<PinyinDictionary.Node> next_letters(
+      List<PinyinDictionary.Node> nodes, char c)
   {
-    List<Word> res = new ArrayList<Word>();
-    find_words(syllables, start, start, 0, 0, true,
-        new int[_dict.max_word_len], new int[_dict.max_word_len], res);
+    List<PinyinDictionary.Node> res = new ArrayList<PinyinDictionary.Node>();
+    String letters = is_digit(c) ? PHONE_KEYS[c - '0'] : String.valueOf(c);
+    for (PinyinDictionary.Node n : nodes)
+      for (int i = 0; i < letters.length(); i++)
+      {
+        PinyinDictionary.Node next = n.next[letters.charAt(i) - 'a'];
+        if (next != null)
+          res.add(next);
+      }
     return res;
   }
 
-  /** Enumerate the sequences of consecutive syllables. [path] and [ends]
-      contains the range and the end of the [n] first syllables. */
-  void find_words(List<List<Syllable>> syllables, int start, int pos, int n,
-      int cost, boolean exact, int[] path, int[] ends, List<Word> res)
+  /** The conversion of an input. */
+  final class Search
   {
-    if (n == _dict.max_word_len || pos >= syllables.size())
-      return;
-    for (Syllable s : syllables.get(pos))
-    {
-      path[n] = s.range;
-      ends[n] = s.end;
-      int c = cost + s.cost;
-      boolean e = exact && s.cost == 0;
-      add_words(n + 1, path, ends, c, e, start == 0, res);
-      find_words(syllables, start, s.end, n + 1, c, e, path, ends, res);
-    }
-  }
+    final String _input;
+    final int _len;
+    /** Number of syllables that are known and position of the next one. */
+    final int _known_syllables;
+    final int _unknown_start;
+    /** Syllables that start at each position. */
+    final List<List<Syllable>> _syllables = new ArrayList<List<Syllable>>();
+    /** Length of the longest sequence of syllables that start at each position.
+        This avoids searching words that are too long. */
+    final int[] _max_syllables;
+    /** Words considered when searching for the best sentence. Indexed by the
+        position of the first letter then by the position of the next word.
+        Elements are [null] if there are no words. */
+    final BestWords[][] _words;
+    /** Like [_words] but for the words that will be shown to the user. These
+        start at the beginning of the input. */
+    final BestWords[] _candidates;
+    /** The best sequences of words that end at each position. */
+    final List<List<State>> _states = new ArrayList<List<State>>();
 
-  /** Find words of length [n]. [first] is whether these words will be used as
-      candidates. */
-  void add_words(final int n, int[] path, int[] ends, final int cost,
-      final boolean exact, boolean first, final List<Word> res)
-  {
-    final int max = !first ? MAX_HOMOPHONES :
-      exact ? MAX_CANDIDATES_EXACT : MAX_CANDIDATES_INCOMPLETE;
-    // Rows of the best words sorted by cost.
-    final int[] rows = new int[max];
-    final int[] costs = new int[max];
-    final int[] count = new int[]{ 0 };
-    _dict.match(n, path, new PinyinDictionary.Matcher()
-        {
-          @Override
-          public boolean matched(int row)
-          {
-            int c = _dict.cost(n, row);
-            int i = count[0];
-            if (i == max)
-            {
-              if (costs[i - 1] <= c)
-                return !exact; // Next words have a higher cost
-              i--;
-            }
-            else
-              count[0]++;
-            for (; i > 0 && costs[i - 1] > c; i--)
-            {
-              costs[i] = costs[i - 1];
-              rows[i] = rows[i - 1];
-            }
-            costs[i] = c;
-            rows[i] = row;
-            return true;
-          }
-        });
-    if (count[0] == 0)
-      return;
-    int[] ends_ = Arrays.copyOf(ends, n);
-    for (int i = 0; i < count[0]; i++)
-      res.add(new Word(n, rows[i], costs[i] + cost, _dict.lm_id(n, rows[i]),
-            ends_, i < MAX_HOMOPHONES));
-  }
+    /** Used by [find_words]. The rows that match the syllables found so far.
+        Indexed by the number of syllables then by the length of the words. */
+    final int[][] _rows_start;
+    final int[][] _rows_end;
 
-  /** Viterbi search for the best sequence of words. */
-  State find_sentence(String input, List<List<Word>> words, int context)
-  {
-    int len = input.length();
-    List<List<State>> states = new ArrayList<List<State>>();
-    for (int i = 0; i <= len; i++)
-      states.add(new ArrayList<State>());
-    states.get(0).add(new State(null, null, null, 0, context));
-    for (int i = 0; i < len; i++)
+    Search(String input, List<String> syllables, int previous)
     {
-      for (State s : states.get(i))
+      _input = input;
+      _len = input.length();
+      for (int i = 0; i <= _len; i++)
       {
-        for (Word w : words.get(i))
+        _syllables.add(new ArrayList<Syllable>());
+        _states.add(new ArrayList<State>());
+      }
+      int pos = 0;
+      for (String s : syllables)
+      {
+        int id = _dict.find_syllable(s);
+        int end = skip_separators(pos + s.length());
+        _syllables.get(pos).add(new Syllable(end, id, id, 0));
+        pos = end;
+      }
+      _known_syllables = syllables.size();
+      _unknown_start = pos;
+      for (; pos < _len; pos++)
+        find_syllables(pos, _syllables.get(pos));
+      _max_syllables = new int[_len + 1];
+      for (int i = _len - 1; i >= 0; i--)
+        for (Syllable s : _syllables.get(i))
+          _max_syllables[i] =
+            Math.max(_max_syllables[i], 1 + _max_syllables[s.end]);
+      _words = new BestWords[_len][_len + 1];
+      _candidates = new BestWords[_len + 1];
+      int max = _dict.max_word_len;
+      _rows_start = new int[max + 1][max + 1];
+      _rows_end = new int[max + 1][max + 1];
+      _rows_end[0] = _dict._count;
+      _states.get(0).add(new State(null, 0, previous, lm_id(previous), 0));
+      for (int i = 0; i < _len; i++)
+        if (_states.get(i).size() > 0)
+          extend_sentences(i);
+    }
+
+    int skip_separators(int pos)
+    {
+      while (pos < _len && _input.charAt(pos) == SEPARATOR)
+        pos++;
+      return pos;
+    }
+
+    void find_syllables(int start, List<Syllable> dst)
+    {
+      List<PinyinDictionary.Node> nodes =
+        Collections.singletonList(_dict._tree);
+      for (int i = start; i < _len && _input.charAt(i) != SEPARATOR; i++)
+      {
+        nodes = next_letters(nodes, _input.charAt(i));
+        if (nodes.size() == 0)
+          return;
+        int end = skip_separators(i + 1);
+        char next = (i + 1 < _len) ? _input.charAt(i + 1) : SEPARATOR;
+        boolean can_abbreviate = !is_vowel(next) && !is_digit(next);
+        for (PinyinDictionary.Node n : nodes)
         {
-          if (!w.in_sentence)
-            continue;
-          int cost = s.cost + w.cost + _dict.pair_cost(s.lm_id, w.lm_id);
-          add_state(states.get(w.end()), s, w, null, cost, w.lm_id);
+          if (n.id != -1)
+            add_syllable(dst, end, n.id, n.id, 0);
+          else if (end == _len)
+            add_syllable(dst, end, n.first, n.last, COST_INCOMPLETE);
+          else if (can_abbreviate && is_initial(n.letters))
+            add_syllable(dst, end, n.first, n.last, COST_ABBREVIATED);
         }
-        char c = input.charAt(i);
-        add_state(states.get(i + 1), s, null,
-            (c == SEPARATOR) ? "" : String.valueOf(c), s.cost + COST_LITERAL,
-            PinyinDictionary.LM_NONE);
       }
     }
-    return states.get(len).get(0);
-  }
 
-  /** Keep the [BEAM_SIZE] best states sorted by cost. Only the best state is
-      kept for each last word. */
-  void add_state(List<State> states, State prev, Word w, String literal,
-      int cost, int lm_id)
-  {
-    int i = states.size();
-    if (i == BEAM_SIZE && states.get(i - 1).cost <= cost)
-      return;
-    while (i > 0 && states.get(i - 1).cost > cost)
-      i--;
-    for (int j = 0; j < i; j++)
-      if (states.get(j).lm_id == lm_id)
-        return;
-    states.add(i, new State(prev, w, literal, cost, lm_id));
-    for (int j = states.size() - 1; j > i; j--)
-      if (states.get(j).lm_id == lm_id)
-        states.remove(j);
-    if (states.size() > BEAM_SIZE)
-      states.remove(states.size() - 1);
-  }
-
-  /** Words that match the most letters come first. */
-  void add_word_candidates(List<Candidate> dst, Set<String> seen,
-      List<Word> words, int context)
-  {
-    // Copy the costs to take the context into account
-    final int[] costs = new int[words.size()];
-    List<Integer> order = new ArrayList<Integer>();
-    for (int i = 0; i < costs.length; i++)
+    void add_syllable(List<Syllable> dst, int end, int first, int last,
+        int cost)
     {
-      Word w = words.get(i);
-      costs[i] = w.cost + _dict.pair_cost(context, w.lm_id);
-      order.add(i);
-    }
-    final List<Word> words_ = words;
-    Collections.sort(order, new Comparator<Integer>()
+      for (int i = dst.size() - 1; i >= 0 && dst.get(i).end == end; i--)
+      {
+        Syllable s = dst.get(i);
+        if (s.cost != cost)
+          continue;
+        // The same syllable with an alternative spelling
+        if (s.first <= first && last <= s.last)
+          return;
+        // Merge the incomplete syllables that start with consecutive letters to
+        // search them at once.
+        if (cost != 0 && s.last + 1 == first)
         {
-          @Override
-          public int compare(Integer a, Integer b)
-          {
-            int end_a = words_.get(a).end();
-            int end_b = words_.get(b).end();
-            return (end_a != end_b) ? end_b - end_a : costs[a] - costs[b];
-          }
-        });
-    for (int i : order)
+          dst.set(i, new Syllable(end, s.first, last, cost));
+          return;
+        }
+      }
+      dst.add(new Syllable(end, first, last, cost));
+    }
+
+    /** Add every words that start at [pos] to the sentences that end there. */
+    void extend_sentences(int pos)
     {
-      Word w = words.get(i);
-      String text = _dict.word(w.length, w.row);
-      if (seen.add(text))
-        dst.add(new Candidate(text, w.end(), w.lm_id));
+      find_words(pos, pos, 0, 0);
+      List<State> sentences = _states.get(pos);
+      for (int end = pos + 1; end <= _len; end++)
+      {
+        BestWords words = _words[pos][end];
+        if (words == null)
+          continue;
+        for (int i = 0; i < words.size; i++)
+        {
+          int w = words.words[i];
+          int lm_id = lm_id(w);
+          for (State s : sentences)
+            add_state(_states.get(end), s, end, w, lm_id,
+                s.cost + cost_after(s, w, lm_id, words.costs[i]));
+        }
+      }
+      for (State s : sentences)
+        add_state(_states.get(pos + 1), s, pos + 1, PinyinDictionary.NO_WORD,
+            PinyinDictionary.LM_NONE, s.cost + COST_LITERAL);
+    }
+
+    /** Cost of a word when it comes after the last word of a sentence. */
+    int cost_after(State s, int word, int lm_id, int cost)
+    {
+      cost += _dict.pair_cost(s.lm_id, lm_id);
+      if (_learned != null)
+        cost = _learned.pair_cost(s.word, word, cost);
+      return cost;
+    }
+
+    int lm_id(int word)
+    {
+      if (word == PinyinDictionary.NO_WORD)
+        return PinyinDictionary.LM_NONE;
+      return _dict.lm_id(PinyinDictionary.word_length(word),
+          PinyinDictionary.word_row(word));
+    }
+
+    /** Find the words that start at [start]. [n] is the number of syllables
+        between [start] and [pos] and [cost] is their cost. */
+    void find_words(int start, int pos, int n, int cost)
+    {
+      for (Syllable s : _syllables.get(pos))
+      {
+        int max_len =
+          Math.min(_dict.max_word_len, n + 1 + _max_syllables[s.end]);
+        boolean longer = false;
+        for (int len = n + 1; len <= max_len; len++)
+        {
+          // Rows are sorted by the next syllable because the previous
+          // syllables are the same in every rows.
+          int row = _dict.lower_bound(len, n, _rows_start[n][len],
+              _rows_end[n][len], s.first);
+          int end = _dict.lower_bound(len, n, row, _rows_end[n][len],
+              s.last + 1);
+          _rows_start[n + 1][len] = row;
+          _rows_end[n + 1][len] = end;
+          if (s.first != s.last)
+          {
+            // That would no longer be true for the next syllables, which are
+            // compared one by one instead.
+            for (; row < end; row++)
+              match_row(start, s.end, n + 1, len, row, cost + s.cost);
+          }
+          else if (len > n + 1)
+            longer = longer || row < end;
+          else
+            for (; row < end; row++)
+              add_word(start, s.end, len, row, cost);
+        }
+        if (longer)
+          find_words(start, s.end, n + 1, cost);
+      }
+    }
+
+    /** Add a word if its syllables match the input at [pos], starting from its
+        [n]th syllable. */
+    void match_row(int start, int pos, int n, int len, int row, int cost)
+    {
+      if (n == len)
+      {
+        add_word(start, pos, len, row, cost);
+        return;
+      }
+      int id = _dict.syllable(len, row, n);
+      List<Syllable> syllables = _syllables.get(pos);
+      for (int i = 0; i < syllables.size(); i++)
+      {
+        Syllable s = syllables.get(i);
+        if (s.contains(id))
+          match_row(start, s.end, n + 1, len, row, cost + s.cost);
+      }
+    }
+
+    /** Add a word to [_words] and [_candidates]. */
+    void add_word(int start, int end, int n, int row, int extra_cost)
+    {
+      int word = PinyinDictionary.word_id(n, row);
+      int cost = _dict.cost(n, row);
+      if (_words[start][end] == null)
+        _words[start][end] = new BestWords(MAX_HOMOPHONES);
+      _words[start][end].add(word, extra_cost +
+          (_learned == null ? cost : _learned.cost(n, row, cost)));
+      if (start > 0)
+        return;
+      if (_candidates[end] == null)
+        _candidates[end] = new BestWords(MAX_CANDIDATES);
+      if (_learned != null)
+        cost = _learned.rank_cost(n, row, cost);
+      _candidates[end].add(word, extra_cost +
+          cost_after(_states.get(0).get(0), word, _dict.lm_id(n, row), cost));
+    }
+
+    /** Keep the [BEAM_SIZE] best states sorted by cost. Only the best state is
+        kept for each last word. */
+    void add_state(List<State> states, State prev, int end, int word,
+        int lm_id, int cost)
+    {
+      int i = states.size();
+      if (i == BEAM_SIZE && states.get(i - 1).cost <= cost)
+        return;
+      while (i > 0 && states.get(i - 1).cost > cost)
+        i--;
+      for (int j = 0; j < i; j++)
+        if (states.get(j).same_word(word, lm_id))
+          return;
+      states.add(i, new State(prev, end, word, lm_id, cost));
+      for (int j = states.size() - 1; j > i; j--)
+        if (states.get(j).same_word(word, lm_id))
+          states.remove(j);
+      if (states.size() > BEAM_SIZE)
+        states.remove(states.size() - 1);
+    }
+
+    Result result()
+    {
+      State sentence = _states.get(_len).get(0);
+      // Prefer the order of the candidates when the best sentence is made of a
+      // single word or if there's a word that the user chose often.
+      BestWords words = _candidates[_len];
+      if (words != null
+          && (sentence.is_single_word() || words.costs[0] < sentence.cost))
+        sentence = new State(_states.get(0).get(0), _len, words.words[0],
+            PinyinDictionary.LM_NONE, words.costs[0]);
+      List<Candidate> candidates = new ArrayList<Candidate>();
+      Set<String> seen = new HashSet<String>();
+      candidates.add(sentence.candidate());
+      seen.add(candidates.get(0).text);
+      // Words that match the most letters come first.
+      for (int end = _len; end > 0; end--)
+      {
+        words = _candidates[end];
+        for (int i = 0; words != null && i < words.size; i++)
+        {
+          int w = words.words[i];
+          String text = _dict.word(w);
+          if (seen.add(text))
+            candidates.add(new Candidate(text, end, new int[]{ w }));
+        }
+      }
+      StringBuilder reading = new StringBuilder();
+      StringBuilder letters = new StringBuilder();
+      sentence.read(reading, letters);
+      return new Result(candidates, reading.toString(), letters.toString(),
+          this);
+    }
+
+    /** Find where each syllable of a word ends in the input. [ends] is filled
+        from the index [n]. Return [false] if the word doesn't match. */
+    boolean match_word(int word, int n, int pos, int end, int[] ends)
+    {
+      if (n == ends.length)
+        return pos == end;
+      if (pos >= end)
+        return false;
+      int id = _dict.syllable(ends.length, PinyinDictionary.word_row(word), n);
+      for (Syllable s : _syllables.get(pos))
+      {
+        ends[n] = s.end;
+        if (s.end <= end && s.contains(id)
+            && match_word(word, n + 1, s.end, end, ends))
+          return true;
+      }
+      return false;
+    }
+
+    /** See [Result.choices]. The first choice is what is present in [reading].
+        */
+    List<Choice> find_choices(String reading)
+    {
+      String[] syllables = reading.split(" ");
+      final String current = (_known_syllables < syllables.length) ?
+        syllables[_known_syllables] : null;
+      List<Choice> choices = new ArrayList<Choice>();
+      int start = _unknown_start;
+      int[] costs_after = costs_after();
+      List<PinyinDictionary.Node> nodes =
+        Collections.singletonList(_dict._tree);
+      for (int i = start; i < _len && _input.charAt(i) != SEPARATOR; i++)
+      {
+        nodes = next_letters(nodes, _input.charAt(i));
+        for (PinyinDictionary.Node n : nodes)
+        {
+          boolean complete = n.id != -1;
+          if (complete && is_other_spelling(n, nodes))
+            continue;
+          if (complete || i + 1 == _len)
+            choices.add(new Choice(n.letters, start, complete,
+                  complete ?
+                  choice_cost(start, i + 1, n.id, n.id, costs_after) :
+                  choice_cost(start, i + 1, n.first, n.last, costs_after)
+                  + COST_INCOMPLETE));
+        }
+      }
+      Collections.sort(choices, new Comparator<Choice>()
+          {
+            @Override
+            public int compare(Choice a, Choice b)
+            {
+              if (a.letters.equals(current) != b.letters.equals(current))
+                return a.letters.equals(current) ? -1 : 1;
+              return a.cost - b.cost;
+            }
+          });
+      return choices;
+    }
+
+    /** Whether [nodes] also contains the usual spelling of the syllable [n].
+        For example, "lue" is an other spelling of "lve" and both are typed
+        with the same digits. */
+    boolean is_other_spelling(PinyinDictionary.Node n,
+        List<PinyinDictionary.Node> nodes)
+    {
+      String usual = _dict._syllables[n.id];
+      if (usual.equals(n.letters))
+        return false;
+      for (PinyinDictionary.Node m : nodes)
+        if (m.letters.equals(usual))
+          return true;
+      return false;
+    }
+
+    /** Cost of the best sentence that starts with a syllable. The end of the
+        sentence is approximated by [costs_after]. */
+    int choice_cost(int start, int end, int first, int last, int[] costs_after)
+    {
+      int best = Integer.MAX_VALUE;
+      for (int e = end; e <= _len; e++)
+      {
+        BestWords words = _words[start][e];
+        for (int i = 0; words != null && i < words.size; i++)
+        {
+          int w = words.words[i];
+          int id = _dict.syllable(PinyinDictionary.word_length(w),
+              PinyinDictionary.word_row(w), 0);
+          if (first <= id && id <= last)
+          {
+            best = Math.min(best, words.costs[i] + costs_after[e]);
+            break; // Next words have a higher cost
+          }
+        }
+      }
+      // Rare syllables might not be in the best words
+      int row = _dict.lower_bound(1, 0, 0, _dict._count[1], first);
+      int rows_end = _dict.lower_bound(1, 0, row, _dict._count[1], last + 1);
+      for (; row < rows_end; row++)
+        best = Math.min(best,
+            _dict.cost(1, row) + costs_after[skip_separators(end)]);
+      return best;
+    }
+
+    /** Cost of the best sequence of words that starts at each position. Doesn't
+        take the word pairs into account. */
+    int[] costs_after()
+    {
+      int[] costs = new int[_len + 1];
+      for (int start = _len - 1; start >= 0; start--)
+      {
+        costs[start] = COST_LITERAL + costs[start + 1];
+        for (int end = start + 1; end <= _len; end++)
+          if (_words[start][end] != null)
+            costs[start] = Math.min(costs[start],
+                _words[start][end].costs[0] + costs[end]);
+      }
+      return costs;
+    }
+
+    /** A sequence of words that starts at the beginning of the input. */
+    final class State
+    {
+      /** The words before the last one. [null] at the beginning. */
+      final State prev;
+      /** Position after the last word. */
+      final int end;
+      /** ID of the last word or [NO_WORD] for a letter that is not converted. */
+      final int word;
+      final int lm_id;
+      final int cost;
+
+      State(State p, int e, int w, int l, int c)
+      {
+        prev = p;
+        end = e;
+        word = w;
+        lm_id = l;
+        cost = c;
+      }
+
+      boolean same_word(int word_, int lm_id_)
+      {
+        return lm_id == lm_id_
+          && (lm_id != PinyinDictionary.LM_NONE || word == word_);
+      }
+
+      boolean is_single_word()
+      {
+        return prev != null && prev.prev == null
+          && word != PinyinDictionary.NO_WORD;
+      }
+
+      Candidate candidate()
+      {
+        int count = 0;
+        for (State s = this; s.prev != null; s = s.prev)
+          count++;
+        int[] words = new int[count];
+        StringBuilder text = new StringBuilder();
+        for (State s = this; s.prev != null; s = s.prev)
+        {
+          words[--count] = s.word;
+          text.insert(0, (s.word != PinyinDictionary.NO_WORD) ?
+              _dict.word(s.word) : s.literal());
+        }
+        return new Candidate(text.toString(), end, words);
+      }
+
+      /** The letter that is not converted. */
+      String literal()
+      {
+        char c = _input.charAt(prev.end);
+        return (c == SEPARATOR) ? "" : String.valueOf(to_letter(c, null, 0));
+      }
+
+      /** Append the letters that make up this sentence. The syllables are
+          separated by spaces in [reading]. Separators typed by the user are
+          only present in [letters]. */
+      void read(StringBuilder reading, StringBuilder letters)
+      {
+        if (prev == null)
+          return;
+        prev.read(reading, letters);
+        int pos = prev.end;
+        int[] ends = new int[]{ end };
+        if (word != PinyinDictionary.NO_WORD)
+        {
+          ends = new int[PinyinDictionary.word_length(word)];
+          match_word(word, 0, pos, end, ends);
+        }
+        for (int n = 0; n < ends.length; n++)
+        {
+          String syllable = (word == PinyinDictionary.NO_WORD) ? null :
+            _dict._syllables[_dict.syllable(ends.length,
+                PinyinDictionary.word_row(word), n)];
+          for (int i = 0; pos < ends[n]; pos++)
+          {
+            char c = _input.charAt(pos);
+            if (c != SEPARATOR)
+            {
+              c = to_letter(c, syllable, i++);
+              reading.append(c);
+            }
+            letters.append(c);
+          }
+          if (syllable != null && pos < _len)
+            reading.append(' ');
+        }
+      }
     }
   }
 
-  /** A syllable at some position in the input. */
+  /** The letter typed with [c] at the position [i] of [syllable], which might be
+      [null] if it is not known. */
+  static char to_letter(char c, String syllable, int i)
+  {
+    if (!is_digit(c))
+      return c;
+    return (syllable != null) ? syllable.charAt(i) :
+      PHONE_KEYS[c - '0'].charAt(0);
+  }
+
+  /** A syllable or a range of syllables at some position in the input. */
   static final class Syllable
   {
     /** Position of the next syllable. */
     final int end;
-    /** Range of syllable IDs. */
-    final int range;
+    /** Range of syllable IDs, both ends are included. */
+    final int first;
+    final int last;
     final int cost;
 
-    Syllable(int e, int r, int c) { end = e; range = r; cost = c; }
+    Syllable(int e, int f, int l, int c)
+    {
+      end = e;
+      first = f;
+      last = l;
+      cost = c;
+    }
+
+    boolean contains(int id) { return first <= id && id <= last; }
   }
 
-  /** A word at some position in the input. */
-  final class Word
+  /** The words with the lowest costs, in order. */
+  static final class BestWords
   {
-    /** Designate a word in the dictionary. */
-    final int length;
-    final int row;
-    final int cost;
-    final int lm_id;
-    /** End of each syllables in the input. */
-    final int[] ends;
-    /** Whether to consider this word when building sentences. */
-    final boolean in_sentence;
+    final int[] words;
+    final int[] costs;
+    int size = 0;
 
-    Word(int n, int r, int c, int id, int[] e, boolean s)
+    BestWords(int max)
     {
-      length = n;
-      row = r;
-      cost = c;
-      lm_id = id;
-      ends = e;
-      in_sentence = s;
+      words = new int[max];
+      costs = new int[max];
     }
 
-    /** Position of the next word in the input. */
-    int end() { return ends[length - 1]; }
-  }
-
-  /** A sequence of words that starts at the beginning of the input. */
-  final class State
-  {
-    /** The words before the last one. [null] at the beginning. */
-    final State prev;
-    /** The last word. [null] if [literal] is not. */
-    final Word word;
-    final String literal;
-    final int cost;
-    final int lm_id;
-
-    State(State p, Word w, String l, int c, int id)
+    void add(int word, int cost)
     {
-      prev = p;
-      word = w;
-      literal = l;
-      cost = c;
-      lm_id = id;
-    }
-
-    String text()
-    {
-      StringBuilder b = new StringBuilder();
-      for (State s = this; s.prev != null; s = s.prev)
-        b.insert(0, s.literal != null ? s.literal :
-            _dict.word(s.word.length, s.word.row));
-      return b.toString();
-    }
-
-    /** Insert a space at the end of each syllable in [input]. */
-    String reading(String input)
-    {
-      boolean[] is_end = new boolean[input.length() + 1];
-      for (State s = this; s.prev != null; s = s.prev)
-        if (s.word != null)
-          for (int e : s.word.ends)
-            is_end[e] = true;
-      StringBuilder b = new StringBuilder();
-      for (int i = 0; i < input.length(); i++)
+      int i = size;
+      if (i == words.length)
       {
-        if (i > 0 && is_end[i])
-          b.append(' ');
-        if (input.charAt(i) != SEPARATOR)
-          b.append(input.charAt(i));
+        if (costs[i - 1] <= cost)
+          return;
+        i--;
       }
-      return b.toString();
+      else
+        size++;
+      for (; i > 0 && costs[i - 1] > cost; i--)
+      {
+        costs[i] = costs[i - 1];
+        words[i] = words[i - 1];
+      }
+      costs[i] = cost;
+      words[i] = word;
     }
   }
 }
