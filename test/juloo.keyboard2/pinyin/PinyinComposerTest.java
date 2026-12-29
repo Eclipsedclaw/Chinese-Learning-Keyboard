@@ -240,6 +240,35 @@ public class PinyinComposerTest
     assertEquals("西安", c.choose_best());
   }
 
+  @Test
+  public void clear()
+  {
+    LearnedWords l = learn();
+    type_one_by_one("tan", "谭");
+    type("women");
+    c.clear();
+    assertFalse(c.is_composing());
+    assertEquals("", c.raw_text());
+    assertEquals(0, c.candidates().size());
+    assertEquals(0, c.syllable_choices().size());
+    // What was entered before is still what comes before the next word
+    type_one_by_one("hai", "海", "yan", "燕");
+    assertEquals("谭海燕", first_candidate("tanhaiyan"));
+    assertEquals(0, count(l, "我们", "wo men"));
+    // Including what was already chosen
+    type("nihaoma");
+    assertNull(choose("你好"));
+    assertEquals("你好ma", c.raw_text());
+    c.clear();
+    assertEquals("", c.raw_text());
+    c.backspace();
+    assertFalse("The choice doesn't come back", c.is_composing());
+    type_digits("64426");
+    choose_syllable("mi");
+    c.clear();
+    assertEquals("你好", first_candidate("64426"));
+  }
+
   LearnedWords learn()
   {
     LearnedWords l = new LearnedWords(PinyinDecoderTest.dict());
@@ -291,12 +320,12 @@ public class PinyinComposerTest
     choose("拟");
     c.character_deleted();
     assertEquals("拟", first_candidate("ni"));
-    type("zengjiancheng");
-    choose("曾");
-    choose("建");
-    choose("成");
+    type("tanhaiyan");
+    choose("谭");
+    choose("海");
+    choose("燕");
     delete(3);
-    assertEquals("曾建成", first_candidate("zengjiancheng"));
+    assertEquals("谭海燕", first_candidate("tanhaiyan"));
     // Unless something else is chosen instead
     type_digits("64");
     choose("拟");
@@ -379,25 +408,25 @@ public class PinyinComposerTest
   public void learn_words_typed_one_by_one()
   {
     LearnedWords l = learn();
-    assertNotEquals("曾建成", first_candidate("9364" + "5426" + "24364"));
-    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "成");
-    assertEquals("曾建成", first_candidate("9364" + "5426" + "24364"));
-    assertEquals("曾建成", first_candidate("zengjiancheng"));
-    assertEquals("曾", first_candidate("9364"));
-    assertEquals(1, l._phrases.size()); // Not "曾建"
+    assertNotEquals("谭海燕", first_candidate("826" + "424" + "926"));
+    type_one_by_one("tan", "谭", "hai", "海", "yan", "燕");
+    assertEquals("谭海燕", first_candidate("826" + "424" + "926"));
+    assertEquals("谭海燕", first_candidate("tanhaiyan"));
+    assertEquals("谭", first_candidate("826"));
+    assertEquals(1, l._phrases.size()); // Not "谭海"
     assertEquals(2, l._pairs.size());
     // The next character depends on the previous one
     for (int i = 0; i < 5; i++)
     {
-      type("jian");
-      choose("见");
+      type("hai");
+      choose("还");
       c.text_changed();
     }
-    assertEquals("见", first_candidate("5426"));
-    type_digits("9364");
-    choose("曾");
-    type_digits("5426");
-    assertEquals("建", c.candidates().get(0).text);
+    assertEquals("还", first_candidate("424"));
+    type_digits("826");
+    choose("谭");
+    type_digits("424");
+    assertEquals("海", c.candidates().get(0).text);
     c.reset();
     // Words
     l.clear();
@@ -406,9 +435,9 @@ public class PinyinComposerTest
     assertEquals(2, l._pairs.size());
     // The name is also learned without the word before it
     l.clear();
-    type_one_by_one("women", "我们", "zeng", "曾", "tong", "彤");
+    type_one_by_one("women", "我们", "tan", "谭", "tong", "彤");
     assertEquals(2, l._phrases.size());
-    assertEquals("曾彤", first_candidate("zengtong"));
+    assertEquals("谭彤", first_candidate("tantong"));
   }
 
   /** A character is replaced while typing a name. */
@@ -416,11 +445,11 @@ public class PinyinComposerTest
   public void correct_words_typed_one_by_one()
   {
     LearnedWords l = learn();
-    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "城");
+    type_one_by_one("tan", "谭", "hai", "海", "yan", "盐");
     delete(1);
-    type_one_by_one("cheng", "成");
-    assertEquals("曾建成", first_candidate("zengjiancheng"));
-    assertEquals(0, count(l, "城", "cheng"));
+    type_one_by_one("yan", "燕");
+    assertEquals("谭海燕", first_candidate("tanhaiyan"));
+    assertEquals(0, count(l, "盐", "yan"));
     assertEquals(1, l._phrases.size());
     assertEquals(2, l._pairs.size());
     assertEquals(3, l._words.size());
@@ -431,32 +460,32 @@ public class PinyinComposerTest
   public void delete_words_typed_one_by_one()
   {
     LearnedWords l = learn();
-    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "成");
+    type_one_by_one("tan", "谭", "hai", "海", "yan", "燕");
     delete(3);
-    assertEquals("曾建成", first_candidate("9364" + "5426" + "24364"));
+    assertEquals("谭海燕", first_candidate("826" + "424" + "926"));
     // Something else is typed
-    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "城");
+    type_one_by_one("tan", "谭", "hai", "海", "yan", "盐");
     delete(3);
     type("nihao");
     c.choose_best();
     c.text_changed();
-    assertEquals("曾建城", first_candidate("zengjiancheng"));
+    assertEquals("谭海盐", first_candidate("tanhaiyan"));
     assertEquals(2, l._phrases.size());
     // The same letters are converted to something else
-    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "程");
+    type_one_by_one("tan", "谭", "hai", "海", "yan", "严");
     delete(3);
     assertEquals(3, l._phrases.size());
-    type("zengjiancheng");
-    choose("曾建成");
+    type("tanhaiyan");
+    choose("谭海燕");
     assertEquals(2, l._phrases.size());
-    assertEquals("曾建成", first_candidate("zengjiancheng"));
+    assertEquals("谭海燕", first_candidate("tanhaiyan"));
     // Only the end is deleted
     l.clear();
-    type_one_by_one("zeng", "曾", "jian", "建", "cheng", "成");
+    type_one_by_one("tan", "谭", "hai", "海", "yan", "燕");
     delete(1);
     c.text_changed();
     assertEquals(1, l._phrases.size());
-    assertEquals("曾建", first_candidate("zengjian"));
+    assertEquals("谭海", first_candidate("tanhai"));
   }
 
   void type_one_by_one(String... pinyin_and_texts)
@@ -479,19 +508,19 @@ public class PinyinComposerTest
   public void words_that_are_not_consecutive()
   {
     LearnedWords l = learn();
-    type("zeng");
-    choose("曾");
+    type("tan");
+    choose("谭");
     c.text_changed();
-    type("jian");
-    choose("建");
+    type("hai");
+    choose("海");
     assertEquals(2, l._words.size());
     assertEquals(0, l._pairs.size());
     assertEquals(0, l._phrases.size());
     // Letters that are not converted
     type("hello");
     c.reset();
-    type("cheng");
-    choose("成");
+    type("yan");
+    choose("燕");
     assertEquals(3, l._words.size());
     assertEquals(0, l._pairs.size());
   }
@@ -687,16 +716,16 @@ public class PinyinComposerTest
   public void text_after_other_forms()
   {
     learn();
-    type("zeng");
-    choose("曾");
-    type("jian");
-    choose_japanese("建", "建てる");
-    type("cheng");
-    choose("成");
+    type("tan");
+    choose("谭");
+    type("hai");
+    choose_japanese("海", "うみ");
+    type("yan");
+    choose("燕");
     c.text_changed();
-    type("zengjiancheng");
+    type("tanhaiyan");
     for (PinyinDecoder.Candidate cand : c.candidates())
-      assertNotEquals("曾建成", cand.text);
+      assertNotEquals("谭海燕", cand.text);
   }
 
   /** Letters entered without being converted are not words. */

@@ -119,49 +119,49 @@ public class LearnedWordsTest
   @Test
   public void phrases()
   {
-    assertFalse(texts("zengjiancheng").contains("曾建成"));
-    learn_phrase(1, "曾", "zeng", "建", "jian", "成", "cheng");
-    assertEquals("曾建成", texts("zengjiancheng").get(0));
-    assertEquals("曾建成", texts("9364" + "5426" + "24364").get(0));
+    assertFalse(texts("tanhaiyan").contains("谭海燕"));
+    learn_phrase(1, "谭", "tan", "海", "hai", "燕", "yan");
+    assertEquals("谭海燕", texts("tanhaiyan").get(0));
+    assertEquals("谭海燕", texts("826" + "424" + "926").get(0));
     // Incomplete, abbreviated and separated
-    assertEquals("曾建成", texts("zengjianch").get(0));
-    assertEquals("曾建成", texts("zjc").get(0));
-    assertEquals("曾建成", texts("zeng'jian'cheng").get(0));
+    assertEquals("谭海燕", texts("tanhaiy").get(0));
+    assertEquals("谭海燕", texts("thy").get(0));
+    assertEquals("谭海燕", texts("tan'hai'yan").get(0));
     // With other words
-    assertEquals("曾建成来了", texts("zengjianchenglaile").get(0));
-    assertTrue(texts("zengjianchenglaile").contains("曾建成"));
-    assertEquals("我是曾建成", texts("woshizengjiancheng").get(0));
+    assertEquals("谭海燕来了", texts("tanhaiyanlaile").get(0));
+    assertTrue(texts("tanhaiyanlaile").contains("谭海燕"));
+    assertEquals("我是谭海燕", texts("woshitanhaiyan").get(0));
     // Only when it is entirely typed
-    assertFalse(texts("zengjian").contains("曾建成"));
+    assertFalse(texts("tanhai").contains("谭海燕"));
   }
 
   @Test
   public void phrases_order()
   {
     // Phrases are shown even when they are not first
-    learn_phrase(1, "曾", "zeng", "建成", "jian cheng");
-    int[] other = learn_phrase(4, "曾", "zeng", "建城", "jian cheng");
+    learn_phrase(1, "谭", "tan", "海燕", "hai yan");
+    int[] other = learn_phrase(4, "谭", "tan", "海盐", "hai yan");
     assertEquals(2, l._phrases.size());
-    List<String> texts = texts("zengjiancheng");
-    assertEquals("曾建城", texts.get(0));
-    assertEquals("曾建成", texts.get(1));
+    List<String> texts = texts("tanhaiyan");
+    assertEquals("谭海盐", texts.get(0));
+    assertEquals("谭海燕", texts.get(1));
     // The same candidates are not repeated
     assertEquals(texts.size(), new HashSet<String>(texts).size());
     l.learn_phrase(other, -4);
     assertEquals(1, l._phrases.size());
-    assertEquals("曾建成", texts("zengjiancheng").get(0));
-    assertFalse(texts("zengjiancheng").contains("曾建城"));
+    assertEquals("谭海燕", texts("tanhaiyan").get(0));
+    assertFalse(texts("tanhaiyan").contains("谭海盐"));
   }
 
   /** A word that was typed one character at a time. */
   @Test
   public void phrases_in_the_dictionary()
   {
-    learn_phrase(1, "建", "jian", "成", "cheng");
+    learn_phrase(1, "海", "hai", "燕", "yan");
     assertEquals(0, l._phrases.size());
-    assertEquals(1, l.count(word("建成", "jian cheng")));
-    l.learn_phrase(new int[]{ word("建", "jian"), word("成", "cheng") }, -1);
-    assertEquals(0, l.count(word("建成", "jian cheng")));
+    assertEquals(1, l.count(word("海燕", "hai yan")));
+    l.learn_phrase(new int[]{ word("海", "hai"), word("燕", "yan") }, -1);
+    assertEquals(0, l.count(word("海燕", "hai yan")));
     assertEquals(2, l._words.size());
   }
 
@@ -193,10 +193,10 @@ public class LearnedWordsTest
     assertEquals(0, l.count(word("拟", "ni")));
     assertEquals("你", texts("ni").get(0));
     assertEquals(LearnedWords.HEADER + "\n\n\n", saved());
-    learn_phrase(1, "曾", "zeng", "建", "jian", "成", "cheng");
+    learn_phrase(1, "谭", "tan", "海", "hai", "燕", "yan");
     l.clear();
     assertEquals(LearnedWords.HEADER + "\n\n\n", saved());
-    assertFalse(texts("zengjiancheng").contains("曾建成"));
+    assertFalse(texts("tanhaiyan").contains("谭海燕"));
   }
 
   @Test
@@ -205,14 +205,14 @@ public class LearnedWordsTest
     assertFalse(l.is_modified());
     learn(1, word("世界", "shi jie"), word("你好", "ni hao"));
     learn(2, word("你", "ni"));
-    learn_phrase(1, "你", "ni", "曾", "zeng");
-    learn_phrase(1, "曾", "zeng", "建成", "jian cheng");
+    learn_phrase(1, "你", "ni", "谭", "tan");
+    learn_phrase(1, "谭", "tan", "海燕", "hai yan");
     assertTrue(l.is_modified());
     String s = saved();
     assertEquals(LearnedWords.HEADER + "\n"
         + "3\t你\tni\t4\n"
-        + "2\t曾\tzeng\t5\n"
-        + "1\t建成\tjian cheng\t5\n"
+        + "2\t谭\ttan\t5\n"
+        + "1\t海燕\thai yan\t5\n"
         + "1\t你好\tni hao\t1\n"
         + "1\t世界\tshi jie\t1\n"
         + "\n"
@@ -220,15 +220,15 @@ public class LearnedWordsTest
         + "1\t1\t2\t5\n"
         + "1\t4\t3\t1\n"
         + "\n"
-        + "1\t你曾\tni zeng\t4\n"
-        + "1\t曾建成\tzeng jian cheng\t5\n", s);
+        + "1\t你谭\tni tan\t4\n"
+        + "1\t谭海燕\ttan hai yan\t5\n", s);
     LearnedWords l2 = load(s);
     assertFalse(l2.is_modified());
     assertEquals(l._total, l2._total);
     assertEquals(l._clock, l2._clock);
     l = l2;
     assertEquals(s, saved());
-    assertEquals("曾建成", texts("zengjiancheng").get(0));
+    assertEquals("谭海燕", texts("tanhaiyan").get(0));
   }
 
   @Test
@@ -258,11 +258,11 @@ public class LearnedWordsTest
         + "foo\n"
         + "\n"
         + "1\t你\tni\t1\n"
-        + "1\t你曾\tni\t1\n"
-        + "1\t你f\tni zeng\t1\n"
-        + "1\t你曾\tni zeng ni\t1\n"
-        + "1\t你曾\tni foo\t1\n"
-        + "1\t你曾\tni zeng\t1\n"
+        + "1\t你谭\tni\t1\n"
+        + "1\t你f\tni tan\t1\n"
+        + "1\t你谭\tni tan ni\t1\n"
+        + "1\t你谭\tni foo\t1\n"
+        + "1\t你谭\tni tan\t1\n"
         + "foo\n");
     assertEquals(1, l2._words.size());
     assertEquals(2, l2.count(word("你", "ni")));
@@ -298,7 +298,7 @@ public class LearnedWordsTest
   public void phrases_limit()
   {
     int ni = word("你", "ni");
-    int[] often = learn_phrase(2, "曾", "zeng", "建成", "jian cheng");
+    int[] often = learn_phrase(2, "谭", "tan", "海燕", "hai yan");
     int count = LearnedWords.MAX_PHRASES * 3 / 2;
     for (int i = 0; i < count; i++)
     {
@@ -308,7 +308,7 @@ public class LearnedWordsTest
       assertTrue(l._phrases.size() <= LearnedWords.MAX_PHRASES);
     }
     assertTrue(l._phrases.size() >= LearnedWords.MAX_PHRASES / 2);
-    assertEquals("曾建成", texts("zengjiancheng").get(0));
+    assertEquals("谭海燕", texts("tanhaiyan").get(0));
     for (LearnedWords.Phrase p : l._phrases.values())
       if (p.count == 1)
         assertTrue(p.last > l._clock - count * 3 / 4);

@@ -533,6 +533,7 @@ final class JapaneseRules
     "见个面|见一面|见见面", "会[あ]う5", "喝口水|喝点水|喝杯水|喝点儿水", "水[みず]を飲[の]む5", "讲故事|说故事", "お話[はなし]をするs", "讲道理", "道理[どうり]を説[と]く5",
     "取名字|取名|起名字|起名", "名前[なまえ]をつける1", "养家|养家糊口", "家族[かぞく]を養[やしな]う5",
     "走|离开", "行[い]く5", "做", "やる5", "战斗", "戦[たたか]う5", "工作|上班", "仕事[しごと]をするs", "考试", "試験[しけん]を受[う]ける1",
+    "准备考试", "試験[しけん]の準備[じゅんび]をするs", "准备面试", "面接[めんせつ]の準備[じゅんび]をするs",
     "面试", "面接[めんせつ]を受[う]ける1", "聚餐", "みんなで食事[しょくじ]するs", "聚会", "集[あつ]まる5",
     "下班", "仕事[しごと]が終[お]わる5", "看病|看医生", "病院[びょういん]に行[い]く5", "帮忙", "手伝[てつだ]う5",
     "说", "言[い]う5", "说话", "話[はな]す5", "聊|聊聊|聊天|谈谈", "話[はな]す5", "想想|好好想想", "考[かんが]える1",
@@ -630,6 +631,28 @@ final class JapaneseRules
   /** Times in the past. */
   static final String[] PAST = {
     "昨天", "昨晚", "前天", "上周", "上个", "上星期", "去年", "前年", "刚才", "刚刚", "上次", "以前", "小时候",
+  };
+  /** These times can come and end like a thing: 周末来了. */
+  static final String TIMES_LIKE_THINGS = " 周末 暑假 寒假 过年 ";
+  /** Times that need に before a verb. */
+  static final String[] TIMES_WITH_NI = {
+    "曜日", "週末", "午前中", "お昼", "午後", "夜", "夏休み", "冬休み", "お正月", "頃",
+  };
+  /** Times that are always followed by は. */
+  static final String TIMES_WITH_WA = " 今回 普段 最近 ";
+  /** How verbs begin that happen at a time: 明日行きます, but 明日は休みます. */
+  static final String[] HAPPENS_ONCE = {
+    "行き", "行け", "来", "帰り", "帰って", "戻り", "戻って", "着き", "会い", "会え", "電話し", "連絡し", "返信し", "教え", "送り", "話し", "返し", "渡し",
+    "見せ", "払い", "買い", "決め", "届き", "始まり", "始め", "終わり", "出発し", "出かけ", "引っ越し", "卒業し", "結婚し", "退院し", "入院し",
+  };
+  /** は is better after the time with these: 今日は休みましょう. */
+  static final String[] ALL_DAY = {
+    "休", "寝", "眠", "勉強", "働", "頑張", "運動", "残業", "遊", "泳", "散歩", "楽し", "過ごし", "早く", "よく",
+  };
+  /** What a time can be the beginning of: 明天开始上班. */
+  static final String[] STARTING = {
+    "上班", "仕事[しごと]", "上课", "授業[じゅぎょう]", "上学", "学校[がっこう]", "考试", "試験[しけん]",
+    "放假|休假|休息", "休[やす]み", "放暑假", "夏休[なつやす]み", "放寒假", "冬休[ふゆやす]み", "出差", "出張[しゅっちょう]", "加班", "残業[ざんぎょう]", "实习", "インターン",
   };
   /** Nouns and adjectives that end with い but are not conjugated like 寒い. */
   static final String[] NOUNS_WITH_I = {
@@ -765,6 +788,14 @@ final class JapaneseRules
   };
   /** Not translated at the end of a line. */
   static final String PARTICLES = "啊呀啦哦呢嘛哈喔哟哇噢诶";
+  /** 点什么 and 些什么 ask what: 你想吃点什么. They don't in lines that contain one
+      of these: 我想吃点什么, 给我买点什么. */
+  static final String[] SOMETHING = {
+    "我想", "我要", "我们想", "我们要", "我得", "我去", "我来", "我再", "我先", "我就",
+    "让", "给", "帮", "请", "得", "应该", "必须", "一定", "没", "不", "别", "总", "快", "再",
+  };
+  /** Nor when someone is told to do something: 说点什么, 你做点什么. */
+  static final String TOLD_TO_DO = " 说 讲 写 做 干 聊 唱 弹 去买 去吃 去喝 去做 ";
   /** Used with a person and a thing: 教我日语. */
   static final String GIVING = " 教 告诉 送 借 还 问 ";
   /** After an adverb like these, there is always a verb. */

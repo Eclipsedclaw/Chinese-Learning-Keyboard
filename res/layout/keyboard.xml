@@ -12,6 +12,7 @@
     <juloo.keyboard2.pinyin.PinyinCandidatesView android:id="@+id/pinyin_candidates_view" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"/>
     <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
       <juloo.keyboard2.Keyboard2View android:id="@+id/keyboard_view" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <juloo.keyboard2.pinyin.PinyinReadingsView android:id="@+id/pinyin_readings_view" android:layout_width="0dp" android:layout_height="0dp"/>
       <juloo.keyboard2.pinyin.PinyinCandidatesPanel android:id="@+id/pinyin_candidates_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:background="?attr/colorKeyboard" android:visibility="gone"/>
     </FrameLayout>
   </LinearLayout>

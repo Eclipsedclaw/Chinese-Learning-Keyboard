@@ -37,6 +37,7 @@ import juloo.keyboard2.pinyin.PinyinCandidatesPanel;
 import juloo.keyboard2.pinyin.PinyinCandidatesView;
 import juloo.keyboard2.pinyin.PinyinComposer;
 import juloo.keyboard2.pinyin.PinyinDictionary;
+import juloo.keyboard2.pinyin.PinyinReadingsView;
 import juloo.keyboard2.prefs.LayoutsPreference;
 import juloo.keyboard2.suggestions.CandidatesView;
 import juloo.keyboard2.suggestions.Suggestions;
@@ -50,9 +51,15 @@ public class Keyboard2 extends InputMethodService
   private CandidatesView _candidates_view;
   /** Shown instead of [_candidates_view] when typing Pinyin. */
   private PinyinCandidatesView _pinyin_candidates_view;
+  private PinyinReadingsView _pinyin_readings_view;
   private KeyboardMenuView _menu;
   private final PinyinComposer _pinyin = new PinyinComposer();
   private boolean _pinyin_dictionary_requested = false;
+  /** Whether the key that deletes the Pinyin being typed tells to hold it. This
+      is the case for a moment after it is tapped. */
+  private boolean _shows_clear_hint = false;
+  private static final int CLEAR_HINT_DURATION = 1500;
+  private final Runnable _hide_clear_hint = () -> { show_clear_hint(false); };
   private LearnedWordsStorage _learned_pinyin_words;
   /** [null] until it is loaded. Loaded only once even if the service is
       restarted. */
@@ -282,6 +289,9 @@ public class Keyboard2 extends InputMethodService
     _pinyin_candidates_view = (PinyinCandidatesView)_keyboard_container_view.findViewById(R.id.pinyin_candidates_view);
     _pinyin_candidates_view.set_panel((PinyinCandidatesPanel)_keyboard_container_view.findViewById(R.id.pinyin_candidates_panel));
     _pinyin_candidates_view.set_callback(_keyeventhandler);
+    _pinyin_readings_view = (PinyinReadingsView)_keyboard_container_view.findViewById(R.id.pinyin_readings_view);
+    _pinyin_readings_view.set_callback(_keyeventhandler);
+    _keyboard_layout_view.set_readings_view(_pinyin_readings_view);
     _menu = (KeyboardMenuView)_keyboard_container_view.findViewById(R.id.keyboard_menu);
     _menu.set_callback(this.new Menu_callback());
   }
@@ -376,8 +386,18 @@ public class Keyboard2 extends InputMethodService
   {
     _pinyin_candidates_view.set_candidates(_pinyin.reading(),
         _pinyin.candidates(), _pinyin.entered_words());
+    _pinyin_readings_view.set_readings(_keyeventhandler.pinyin_choices());
     // The label of some keys depend on what is being typed
+    _keyboard_layout_view.set_composing(_pinyin.is_composing());
+  }
+
+  private void show_clear_hint(boolean show)
+  {
+    _handler.removeCallbacks(_hide_clear_hint);
+    _shows_clear_hint = show;
     _keyboard_layout_view.invalidate();
+    if (show)
+      _handler.postDelayed(_hide_clear_hint, CLEAR_HINT_DURATION);
   }
 
   /** Called when the dictionary or the learned words are loaded. */
@@ -815,6 +835,11 @@ public class Keyboard2 extends InputMethodService
       refresh_pinyin_candidates();
     }
 
+    public void pinyin_clear_not_held()
+    {
+      show_clear_hint(true);
+    }
+
     public InputConnection getCurrentInputConnection()
     {
       return Keyboard2.this.getCurrentInputConnection();
@@ -838,6 +863,8 @@ public class Keyboard2 extends InputMethodService
         case Complete_second: return _suggestions.suggestions[1];
         case Complete_third: return _suggestions.suggestions[2];
         case Complete_emoji: return _suggestions.emoji_suggestion;
+        case Pinyin_hold_to_clear:
+          return _shows_clear_hint ? "长按清除" : "一键清除";
         case Pinyin_choice_1:
         case Pinyin_choice_2:
         case Pinyin_choice_3:

@@ -238,7 +238,9 @@ public final class PinyinComposer
     return text;
   }
 
-  void clear()
+  /** Forget everything that is being typed, including the choices made so far.
+      The text that was entered before is not affected. */
+  public void clear()
   {
     _input.setLength(0);
     _syllables.clear();

@@ -19,6 +19,7 @@ import android.view.WindowManager;
 import android.view.WindowMetrics;
 import java.util.Arrays;
 import java.util.List;
+import juloo.keyboard2.pinyin.PinyinReadingsView;
 
 public class Keyboard2View extends View
   implements View.OnTouchListener, Pointers.IPointerEventHandler
@@ -45,6 +46,14 @@ public class Keyboard2View extends View
 
   private Config _config;
 
+  /** Takes the place of the keys that show how a syllable is read, see
+      [place_readings_view()]. Might be [null]. */
+  private PinyinReadingsView _readings_view = null;
+  /** Where these keys are. */
+  private final RectF _readings_place = new RectF();
+  /** Whether Pinyin is being typed. */
+  private boolean _is_composing = false;
+
   private float _keyWidth;
   private float _mainLabelSize;
   private float _subLabelSize;
@@ -59,6 +68,9 @@ public class Keyboard2View extends View
   private Theme.Computed _tc;
 
   private static RectF _tmpRect = new RectF();
+
+  /** Scale of the labels that have [KeyValue.FLAG_SMALLER_FONT]. */
+  static final float SMALLER_FONT_SCALE = 0.75f;
 
   enum Vertical
   {
@@ -154,8 +166,25 @@ public class Keyboard2View extends View
           KeyValue.SELECTION_MODE, selection_state, true);
   }
 
+  /** Must be called before this view is measured. */
+  public void set_readings_view(PinyinReadingsView v)
+  {
+    _readings_view = v;
+  }
+
+  /** Whether Pinyin is being typed, which changes what some keys do. */
+  public void set_composing(boolean composing)
+  {
+    _is_composing = composing;
+    invalidate();
+  }
+
   public KeyValue modifyKey(KeyValue k, Pointers.Modifiers mods)
   {
+    // Ctrl is of no use while composing, unless it was activated before
+    if (_is_composing && KeyValue.CTRL.equals(k)
+        && _pointers.getKeyFlags(k) == -1)
+      return KeyValue.PINYIN_HOLD_TO_CLEAR;
     return KeyModifier.modify(k, mods);
   }
 
@@ -334,6 +363,58 @@ public class Keyboard2View extends View
       (int)(_tc.row_height * _keyboard.keysHeight
           + _config.marginTop + _marginBottom);
     setMeasuredDimension(width, height);
+    place_readings_view();
+  }
+
+  static boolean is_pinyin_choice(KeyboardData.Key key)
+  {
+    KeyValue k = key.keys[0];
+    return k != null && k.getKind() == KeyValue.Kind.Stateful
+      && k.getStateful().pinyin_choice_index() != -1;
+  }
+
+  /** Place the list of readings over the keys that show the first ones. These
+      keys must be above each other. Otherwise, they are used without the list. */
+  private void place_readings_view()
+  {
+    if (_readings_view == null)
+      return;
+    int count = 0;
+    float y = _config.marginTop;
+    for (KeyboardData.Row row : _keyboard.rows)
+    {
+      y += row.shift * _tc.row_height;
+      float bottom = y + row.height * _tc.row_height;
+      float x = _marginLeft;
+      for (KeyboardData.Key key : row.keys)
+      {
+        x += key.shift * _keyWidth;
+        float right = x + key.width * _keyWidth;
+        if (is_pinyin_choice(key))
+        {
+          if (count == 0)
+            _readings_place.set(x, y, right, bottom);
+          else if (Math.abs(x - _readings_place.left) < 1
+              && Math.abs(right - _readings_place.right) < 1
+              && Math.abs(y - _readings_place.bottom) < 1)
+            _readings_place.bottom = bottom;
+          else
+          {
+            _readings_view.remove_place();
+            return;
+          }
+          count++;
+        }
+        x = right;
+      }
+      y = bottom;
+    }
+    if (count < 2)
+      _readings_view.remove_place();
+    else
+      _readings_view.set_place(_readings_place, _tc.vertical_margin / 2,
+          _tc.key_action.label_color(_theme.labelColor),
+          _mainLabelSize * SMALLER_FONT_SCALE);
   }
 
   Rect _cached_exclusion_rect = new Rect();
@@ -400,6 +481,13 @@ public class Keyboard2View extends View
               _tc.keyboard_background_paint);
     }
 
+    boolean readings = _readings_view != null && _readings_view.is_open();
+    if (readings) // Drawn as a single key
+      drawKeyFrame(canvas, _readings_place.left + _tc.margin_left,
+          _readings_place.top + _tc.vertical_margin / 2,
+          _readings_place.width() - _tc.horizontal_margin,
+          _readings_place.height() - _tc.vertical_margin, _tc.key_action);
+
     float y = _tc.margin_top;
     for (KeyboardData.Row row : _keyboard.rows)
     {
@@ -409,6 +497,11 @@ public class Keyboard2View extends View
       for (KeyboardData.Key k : row.keys)
       {
         x += k.shift * _keyWidth;
+        if (readings && is_pinyin_choice(k))
+        {
+          x += _keyWidth * k.width;
+          continue;
+        }
         float keyW = _keyWidth * k.width - _tc.horizontal_margin;
         boolean isKeyDown = _pointers.isKeyDown(k);
         Theme.Computed.Key tc_key;
@@ -426,7 +519,10 @@ public class Keyboard2View extends View
         drawKeyFrame(canvas, x, y, keyW, keyH, tc_key);
         if (k.keys[0] != null)
           drawLabel(canvas, k.keys[0], keyW / 2f + x, y, keyW, keyH, isKeyDown, tc_key);
-        for (int i = 1; i < 9; i++)
+        // What the corners do is not shown while the key does something else
+        boolean corners =
+          modifyKey(k.keys[0], _mods) != KeyValue.PINYIN_HOLD_TO_CLEAR;
+        for (int i = 1; corners && i < 9; i++)
         {
           if (k.keys[i] != null && !k.keyHasFlag(i, KeyboardData.Key.F_HIDDEN))
             drawSubLabel(canvas, k.keys[i], x, y, keyW, keyH, i, isKeyDown, tc_key);
@@ -509,8 +605,9 @@ public class Keyboard2View extends View
     if (kv.getKind() == KeyValue.Kind.Stateful)
     {
       float labelW = p.measureText(kv.getString());
-      if (labelW > keyW)
-        p.setTextSize(textSize * keyW / labelW);
+      float maxW = keyW - _config.keyPadding * 4;
+      if (labelW > maxW)
+        p.setTextSize(textSize * maxW / labelW);
     }
     canvas.drawText(kv.getString(), x, (keyH - p.ascent() - p.descent()) / 2f + y, p);
   }
@@ -556,7 +653,8 @@ public class Keyboard2View extends View
 
   private float scaleTextSize(KeyValue k, boolean main_label)
   {
-    float smaller_font = k.hasFlagsAny(KeyValue.FLAG_SMALLER_FONT) ? 0.75f : 1.f;
+    float smaller_font = k.hasFlagsAny(KeyValue.FLAG_SMALLER_FONT) ?
+      SMALLER_FONT_SCALE : 1.f;
     float label_size = main_label ? _mainLabelSize : _subLabelSize;
     return label_size * smaller_font;
   }

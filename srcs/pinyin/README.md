@@ -19,6 +19,8 @@ The input method is made of these classes, in `srcs/juloo.keyboard2/pinyin`:
   are drawn by `CandidatesListView`. After holding a candidate, moving the finger
   down enters its translation and moving it up enters its Pinyin. This can be
   turned off in the settings (`pinyin_swipe`).
+- `PinyinReadingsView` is the list of the possible readings of the next syllable.
+  It takes the place of the keys on the left of the 9-key layout while typing.
 - `JapaneseTranslator` translates the first candidates and what was just entered
   into Japanese, see [below](#japanese-translations). `JapaneseCardView` shows
   the translation of what was just entered, until something else is typed.
@@ -123,10 +125,9 @@ file.
 ### Sources
 
 The words were matched by comparing the English definitions of CC-CEDICT and
-JMdict, and with the translations found in Wiktionary and in the wordnets. The
-most common words and the complete lines were then reviewed and corrected with AI
-assistance, not by a native speaker. The other words were not reviewed and some
-of them are wrong.
+JMdict, and with the translations found in Wiktionary and in the wordnets. All of
+them were then reviewed and corrected with AI assistance, not by a native speaker.
+Some of them are still wrong.
 
 - [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project)
   of 2026-12-28. It is the property of the

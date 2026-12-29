@@ -137,5 +137,36 @@ public class JapaneseDictionaryTest
     check(d, "图书馆", "図書館", "としょかん", true, 'l');
     check(d, "苹果", "りんご", "りんご", false, 'n');
     check(d, "吃", "食べる", "たべる", false, '1');
+    // These were once matched with an other meaning of the English word
+    check(d, "省略号", "省略記号", "しょうりゃくきごう", false, 'n');
+    check(d, "国道", "国道", "こくどう", true, 'n');
+  }
+
+  /** Lines that differ in a single word must not have the same translation. */
+  @Test
+  public void similar_lines()
+  {
+    JapaneseDictionary d = new JapaneseDictionary(data());
+    String[][] pairs = {
+      { "走吧", "那走吧" },
+      { "什么意思", "这是什么意思" },
+      { "没有时间", "没有时间了" },
+      { "要加班", "得加班" },
+      { "要加班", "今天要加班" },
+      { "很好吃", "太好吃了" },
+      { "好冷", "真冷" },
+      { "你想吃点什么", "你想吃点什么吗" },
+      { "有什么问题", "有什么问题吗" },
+      { "让我想想", "我想想" },
+      { "没人帮我", "没人能帮我" }
+    };
+    for (String[] p : pairs)
+    {
+      JapaneseDictionary.Word a = d.find(p[0]);
+      JapaneseDictionary.Word b = d.find(p[1]);
+      assertNotNull(p[0], a);
+      assertNotNull(p[1], b);
+      assertNotEquals(p[0] + " / " + p[1], a.writing, b.writing);
+    }
   }
 }

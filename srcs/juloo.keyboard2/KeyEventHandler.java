@@ -14,13 +14,15 @@ import java.util.List;
 import juloo.keyboard2.pinyin.PinyinCandidatesView;
 import juloo.keyboard2.pinyin.PinyinComposer;
 import juloo.keyboard2.pinyin.PinyinDecoder;
+import juloo.keyboard2.pinyin.PinyinReadingsView;
 import juloo.keyboard2.suggestions.Suggestions;
 
 public final class KeyEventHandler
   implements Config.IKeyEventHandler,
              ClipboardHistoryService.ClipboardPasteCallback,
              CurrentlyTypedWord.Callback,
-             PinyinCandidatesView.Callback
+             PinyinCandidatesView.Callback,
+             PinyinReadingsView.Callback
 {
   Config _config;
   IReceiver _recv;
@@ -128,6 +130,15 @@ public final class KeyEventHandler
         // held and the finger can slide to it.
         if (isSwipe && key.getEvent() == KeyValue.Event.KEYBOARD_MENU)
           _recv.handle_event_key(key.getEvent());
+        break;
+      case Editing:
+        // Don't wait for the next key_up to show that the key was held for long
+        // enough. An other finger might be typing again by then.
+        if (key.getEditing() == KeyValue.Editing.PINYIN_CLEAR && is_composing())
+        {
+          _pinyin.clear();
+          composition_changed();
+        }
         break;
       case Slider:
         // Don't wait for the next key_up and move the cursor right away. This
@@ -246,6 +257,15 @@ public final class KeyEventHandler
       commit_composition(all);
   }
 
+  @Override
+  public void pinyin_reading_selected(PinyinDecoder.Choice c)
+  {
+    if (!is_composing())
+      return;
+    _pinyin.choose_syllable(c);
+    composition_changed();
+  }
+
   /** Whether there's some Pinyin waiting to be converted. It is shown in the
       editor as composing text, which can be replaced. */
   boolean is_composing()
@@ -261,6 +281,13 @@ public final class KeyEventHandler
       KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON | KeyEvent.META_META_ON;
     if (_pinyin == null)
       return false;
+    if (key.equals(KeyValue.PINYIN_HOLD_TO_CLEAR))
+    {
+      _recv.pinyin_clear_not_held();
+      return true;
+    }
+    if (key.equals(KeyValue.PINYIN_CLEAR))
+      return true; // See [key_down]
     switch (key.getKind())
     {
       case Char:
@@ -360,7 +387,9 @@ public final class KeyEventHandler
     "？", "！", "、", "：", "；", "……"
   };
 
-  List<PinyinDecoder.Choice> pinyin_choices()
+  /** Possible readings of the next syllable, the most likely first. Empty when
+      there's nothing to choose. */
+  public List<PinyinDecoder.Choice> pinyin_choices()
   {
     return is_composing() ? _pinyin.syllable_choices() :
       Collections.<PinyinDecoder.Choice>emptyList();
@@ -381,10 +410,7 @@ public final class KeyEventHandler
     if (choices.size() == 0)
       handle_key(KeyValue.makeStringKey(PINYIN_PUNCTUATION[i]));
     else if (i < choices.size())
-    {
-      _pinyin.choose_syllable(choices.get(i));
-      composition_changed();
-    }
+      pinyin_reading_selected(choices.get(i));
   }
 
   /** The dictionary or the learned words were loaded while typing, which might
@@ -868,6 +894,8 @@ public final class KeyEventHandler
     public void selection_state_changed(boolean selection_is_ongoing);
     /** The Pinyin being typed or the list of candidates changed. */
     public void pinyin_changed();
+    /** [KeyValue.PINYIN_HOLD_TO_CLEAR] was tapped, which does nothing. */
+    public void pinyin_clear_not_held();
     public InputConnection getCurrentInputConnection();
     public Handler getHandler();
   }

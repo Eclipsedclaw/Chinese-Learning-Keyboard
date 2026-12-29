@@ -10,8 +10,9 @@ second one, to the right for the third one and down for the fourth one. These
 letters are "hidden" to keep the keyboard clean, only the punctuation is visible in
 the corners.
 
-The "pinyin_choice_*" keys show the possible readings of the first syllable, which
-allow to correct the guess. They type punctuation when nothing is being typed.
+The "pinyin_choice_*" keys type punctuation. While typing, their place is taken by a
+list of the possible readings of the first syllable, which allow to correct the
+guess. This needs that the keys are above each other and equally wide.
 "pinyin_separator" separates syllables like the ' key.
 -->
 <keyboard name="九键拼音 (Pinyin 9-key)" script="pinyin">

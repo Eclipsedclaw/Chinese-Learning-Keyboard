@@ -224,10 +224,16 @@ public class Theme
         _label_alpha_bits = (config.labelBrightness & 0xFF) << 24;
       }
 
+      /** The color with the opacity chosen in the settings. */
+      public int label_color(int color)
+      {
+        return (color & 0x00FFFFFF) | _label_alpha_bits;
+      }
+
       public Paint label_paint(boolean special_font, int color, float text_size)
       {
         Paint p = special_font ? _special_label_paint : _label_paint;
-        p.setColor((color & 0x00FFFFFF) | _label_alpha_bits);
+        p.setColor(label_color(color));
         p.setTextSize(text_size);
         return p;
       }
@@ -235,7 +241,7 @@ public class Theme
       public Paint sublabel_paint(boolean special_font, int color, float text_size, Paint.Align align)
       {
         Paint p = special_font ? _special_sublabel_paint : _sublabel_paint;
-        p.setColor((color & 0x00FFFFFF) | _label_alpha_bits);
+        p.setColor(label_color(color));
         p.setTextSize(text_size);
         p.setTextAlign(align);
         return p;

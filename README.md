@@ -27,7 +27,9 @@
 
 ## Install
 
-1. On your phone, download the APK from the [latest release](../../releases/latest) and open it. Android asks whether your browser is allowed to install apps.
+<img align="right" src="doc/images/download_qr.png" alt="QR code of the latest release" width="150">
+
+1. On your phone, download the APK from the [latest release](../../releases/latest) and open it. If you are reading this on a computer, scan the code with your phone. Android asks whether your browser is allowed to install apps.
 2. Open **CLK**, tap *Enable keyboard* and then *Select keyboard*.
 
 It works on Android 5 and later. To update, install the new version over the old one: your settings and the words that it has learned are kept.
@@ -38,9 +40,11 @@ It works on Android 5 and later. To update, install the new version over the old
 | --- | --- |
 | Switch between Chinese and English | Tap 🌐. It goes back to the keyboard that you used before. |
 | Choose a keyboard, emojis, the clipboard or the settings | Hold 🌐 |
+| Choose which Pinyin you mean with the 9 keys | Tap it in the list on the left. Slide the list to see more. |
 | See all of the candidates | Tap `∧` at the end of the candidates or drag them up |
 | Enter a word in Japanese | Hold it, then swipe down |
 | Enter its Pinyin | Hold it, then swipe up |
+| Delete all of the Pinyin that you are typing | Hold `一键清除`, which takes the place of Ctrl while you type |
 | Type a symbol in the corner of a key | Swipe the key towards that corner |
 
 The rest is there when you look for it: more than 90 layouts, optional keys, themes, sizes and your own layouts are in the settings.
@@ -68,7 +72,9 @@ CLK 是一款安卓拼音输入法，默认使用**九键拼音**。输入中文
 - 可以翻译词语和短句。带 `≈` 的翻译由简单的规则生成，有时会出错。
 - 所有功能都在手机上完成，应用没有联网权限。
 
-**安装**：用手机打开[最新版本](../../releases/latest)，下载 APK 并安装，然后打开 **CLK**，点按“启用键盘”，再点按“选择键盘”。需要安卓 5 或更高版本。更新时直接安装新版本即可，设置和学习过的词语都会保留。
+<img align="right" src="doc/images/download_qr.png" alt="最新版本的二维码" width="150">
+
+**安装**：用手机扫描二维码，或打开[最新版本](../../releases/latest)，下载 APK 并安装，然后打开 **CLK**，点按“启用键盘”，再点按“选择键盘”。需要安卓 5 或更高版本。更新时直接安装新版本即可，设置和学习过的词语都会保留。
 
 **快速上手**
 
@@ -76,9 +82,11 @@ CLK 是一款安卓拼音输入法，默认使用**九键拼音**。输入中文
 | --- | --- |
 | 切换中英文 | 点按 🌐，回到上一次使用的键盘 |
 | 选择键盘、表情、剪贴板、设置 | 长按 🌐 |
+| 用九键时选择正确的拼音 | 点按左侧列表中的拼音，上下滑动可以查看更多 |
 | 查看所有候选词 | 点按候选词右侧的 `∧`，或向上拖动候选词 |
 | 输入日语 | 长按候选词，然后向下滑动 |
 | 输入拼音 | 长按候选词，然后向上滑动 |
+| 清除正在输入的全部拼音 | 长按 `一键清除`，输入拼音时它显示在 Ctrl 键的位置 |
 | 输入按键角落的符号 | 在按键上向那个角落滑动 |
 
 更多布局、可选按键、主题和大小等，都可以在设置中慢慢发现。

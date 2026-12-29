@@ -40,6 +40,20 @@ public class KeyValueTest
   }
 
   @Test
+  public void hold_to_clear()
+  {
+    assertEquals(KeyValue.CTRL, KeyValue.getKeyByName("ctrl"));
+    KeyValue k = KeyValue.PINYIN_HOLD_TO_CLEAR;
+    assertEquals("This is not a reading", -1,
+        k.getStateful().pinyin_choice_index());
+    KeyValue held = KeyModifier.modify_long_press(k);
+    assertEquals(KeyValue.PINYIN_CLEAR, held);
+    assertEquals(KeyValue.Editing.PINYIN_CLEAR, held.getEditing());
+    assertEquals("Holding a modifier doesn't clear", KeyValue.CTRL,
+        KeyModifier.modify_long_press(KeyValue.CTRL));
+  }
+
+  @Test
   public void keyboard_menu()
   {
     KeyValue k = KeyValue.getKeyByName("switch_recent");

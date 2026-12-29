@@ -116,6 +116,13 @@ public final class KeyModifier
             return KeyValue.KEYBOARD_MENU;
         }
         break;
+      case Stateful:
+        switch (k.getStateful())
+        {
+          case Pinyin_hold_to_clear:
+            return KeyValue.PINYIN_CLEAR;
+        }
+        break;
     }
     return k;
   }
