@@ -54,7 +54,7 @@ jobs:
       id: upload
       uses: actions/upload-artifact@v7
       with:
-        name: "Unexpected-Keyboard-debug-${{ github.sha }}"
+        name: "Chinese-Learning-Keyboard-debug-${{ github.sha }}"
         path: build/outputs/apk/debug/*.apk
 
     - name: Check generated files
