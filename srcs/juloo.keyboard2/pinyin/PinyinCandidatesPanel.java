@@ -10,8 +10,8 @@ import android.view.WindowInsets;
 import android.widget.ScrollView;
 import java.util.List;
 
-/** Show the candidates that don't fit in [PinyinCandidatesView], which opens
-    this panel. It covers the keys. */
+/** Show all the candidates when they don't fit in [PinyinCandidatesView], which
+    opens this panel. It covers the keys. */
 public final class PinyinCandidatesPanel extends ScrollView
 {
   static final int OPENING_DURATION = 150;
@@ -48,9 +48,10 @@ public final class PinyinCandidatesPanel extends ScrollView
     _list.stop_holding();
   }
 
-  void set_candidates(List<PinyinDecoder.Candidate> candidates, int first)
+  /** The first candidate is visible after this. */
+  void set_candidates(List<PinyinDecoder.Candidate> candidates)
   {
-    _list.set_candidates(candidates, first);
+    _list.set_candidates(candidates);
     if (getScrollY() == 0)
       return;
     scrollTo(0, 0);

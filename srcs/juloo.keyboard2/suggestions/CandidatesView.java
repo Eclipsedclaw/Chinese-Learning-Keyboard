@@ -17,6 +17,7 @@ import juloo.keyboard2.Config;
 import juloo.keyboard2.KeyValue;
 import juloo.keyboard2.Pointers;
 import juloo.keyboard2.R;
+import juloo.keyboard2.dict.Dictionaries;
 import juloo.keyboard2.dict.SupportedDictionaries;
 
 public class CandidatesView extends LinearLayout
@@ -34,7 +35,7 @@ public class CandidatesView extends LinearLayout
   TextView[] _item_views = new TextView[NUM_CANDIDATES];
 
   /** Message when no dictionary is installed. Visible when no candidates are
-      shown. Might be [null]. */
+      shown and there's no dictionary switch. Might be [null]. */
   View _status_no_dict = null;
 
   View _dictionary_switch_button;
@@ -56,7 +57,6 @@ public class CandidatesView extends LinearLayout
     setup_item_view(2, R.id.candidates_left);
     setup_item_view(3, R.id.candidates_emoji);
     setup_dictionary_switch_button();
-    _lang_name_view = (TextView)findViewById(R.id.candidates_lang_name);
   }
 
   public void set_candidates(Suggestions s)
@@ -81,8 +81,13 @@ public class CandidatesView extends LinearLayout
         v.setVisibility(View.GONE);
       }
     }
+    show_dictionary_switch(s.count == 0);
+  }
+
+  void show_dictionary_switch(boolean show)
+  {
     int dict_vis =
-      (should_show_dictionary_switch && s.count == 0) ? View.VISIBLE : View.GONE;
+      (should_show_dictionary_switch && show) ? View.VISIBLE : View.GONE;
     _dictionary_switch_button.setVisibility(dict_vis);
     _lang_name_view.setVisibility(dict_vis);
   }
@@ -99,20 +104,30 @@ public class CandidatesView extends LinearLayout
   public void refresh_config(Config config)
   {
     clear_candidates();
+    should_show_dictionary_switch = config.should_show_dictionary_switch;
     // The status message indicates whether the dictionaries should be
-    // installed.
-    if (config.current_dictionary == null)
+    // installed. The dictionary switch does it too.
+    if (config.current_dictionary == null && !should_show_dictionary_switch)
       inflate_status_no_dict(config);
     else if (_status_no_dict != null)
       _status_no_dict.setVisibility(View.GONE);
-    should_show_dictionary_switch = config.should_show_dictionary_switch;
     set_sizes(config);
-    SupportedDictionaries sd = SupportedDictionaries.get(getResources());
-    if (config.current_dictionary_name == null)
-      _lang_name_view.setText(R.string.dictionary_switcher_title);
-    else
-      _lang_name_view.setText(
-          sd.get_display_name(config.current_dictionary_name));
+    _lang_name_view.setText(dictionary_switch_label(config));
+    show_dictionary_switch(true);
+  }
+
+  /** The name of the current dictionary. If there's none, what can be done with
+      the dictionary switch. */
+  String dictionary_switch_label(Config config)
+  {
+    if (config.current_dictionary_name != null)
+      return SupportedDictionaries.get(getResources())
+        .get_display_name(config.current_dictionary_name);
+    boolean none_installed =
+      Dictionaries.instance(getContext()).get_installed().isEmpty();
+    return getResources().getString(none_installed ?
+        R.string.launcher_button_dictionaries :
+        R.string.dictionary_switcher_title);
   }
 
   /** Set the height of the suggestion row and the text size. */
@@ -176,7 +191,8 @@ public class CandidatesView extends LinearLayout
   void setup_dictionary_switch_button()
   {
     _dictionary_switch_button = findViewById(R.id.dictionary_switch);
-    _dictionary_switch_button.setOnClickListener(new View.OnClickListener()
+    _lang_name_view = (TextView)findViewById(R.id.candidates_lang_name);
+    View.OnClickListener on_click = new View.OnClickListener()
         {
           @Override
           public void onClick(View _v)
@@ -185,7 +201,9 @@ public class CandidatesView extends LinearLayout
                 KeyValue.getKeyByName("change_dictionary"),
                 Pointers.Modifiers.EMPTY);
           }
-        });
+        };
+    _dictionary_switch_button.setOnClickListener(on_click);
+    _lang_name_view.setOnClickListener(on_click);
   }
 
   /** Whether the candidates view should be shown for a given editor. */

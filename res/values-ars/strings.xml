@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name_release">CLK</string>
-    <string name="app_name_debug">CLK</string>
+    <string name="app_name_debug">CLK (debug)</string>
     <string name="short_description">لوحة مفاتيح افتراضية خفيفة الوزن ومراعية للخصوصية لنظام Android.</string>
     <string name="store_description">الميزة الرئيسية هي إمكانية كتابة المزيد من الأحرف عن طريق تمرير المفاتيح نحو الزوايا.\n\nصُمم هذا التطبيق في الأصل للمبرمجين الذين يستخدمون Termux.\nوهو الآن مثالي للاستخدام اليومي.\n\nلا يحتوي هذا التطبيق على إعلانات وهو مفتوح المصدر.</string>
     <string name="pref_portrait">في الوضع العمودي</string>
@@ -158,8 +158,6 @@
     <string name="pref_clipboard_history_duration_30">30 دقيقة كحد أقصى</string>
     <string name="pref_clipboard_history_duration_stop">إلى أن يتوقف التطبيق</string>
     <string name="pref_dialog_edit_text">مخصص</string>
-    <string name="dictionaries_from_internet">تنزيل قاموس من الإنترنت</string>
-    <string name="dictionaries_download_success">قاموس مثبت</string>
     <string name="dictionaries_download_failed">فشل التنزيل: يُرجى السماح بالوصول إلى الإنترنت</string>
     <string name="candidates_status_click_to_install">انقر لتثبيت قاموس لـ %s</string>
     <string name="dictionary_switcher_title">تغيير اللغة</string>

@@ -112,6 +112,8 @@ public final class KeyModifier
             return KeyValue.CHANGE_METHOD;
           case SWITCH_VOICE_TYPING:
             return KeyValue.VOICE_TYPING_CHOOSER;
+          case SWITCH_RECENT:
+            return KeyValue.KEYBOARD_MENU;
         }
         break;
     }

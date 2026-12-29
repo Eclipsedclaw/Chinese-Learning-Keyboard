@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build.VERSION;
@@ -49,6 +50,7 @@ public class Keyboard2 extends InputMethodService
   private CandidatesView _candidates_view;
   /** Shown instead of [_candidates_view] when typing Pinyin. */
   private PinyinCandidatesView _pinyin_candidates_view;
+  private KeyboardMenuView _menu;
   private final PinyinComposer _pinyin = new PinyinComposer();
   private boolean _pinyin_dictionary_requested = false;
   private LearnedWordsStorage _learned_pinyin_words;
@@ -87,17 +89,26 @@ public class Keyboard2 extends InputMethodService
       might be visible. */
   KeyboardData current_text_layout()
   {
-    KeyboardData layout = null;
     int layout_i = _config.get_current_layout();
     if (layout_i >= _config.layouts.size())
       layout_i = 0;
-    if (layout_i < _config.layouts.size())
-      layout = _config.layouts.get(layout_i);
-    if (layout == null)
-      layout = _localeTextLayout;
-    if (!_config.editor_config.should_compose && requires_pinyin(layout))
-      layout = latin_text_layout();
-    return layout;
+    KeyboardData layout = (layout_i < _config.layouts.size()) ?
+      text_layout(layout_i) : _localeTextLayout;
+    return can_type_with(layout) ? layout : latin_text_layout();
+  }
+
+  /** The layout at an index of [_config.layouts]. */
+  KeyboardData text_layout(int i)
+  {
+    KeyboardData layout = _config.layouts.get(i);
+    return (layout == null) ? _localeTextLayout : layout;
+  }
+
+  /** Whether a layout can be used in the current editor. Pinyin is not converted
+      when typing a password. */
+  boolean can_type_with(KeyboardData layout)
+  {
+    return _config.editor_config.should_compose || !requires_pinyin(layout);
   }
 
   /** Whether letters can't be typed on this layout without the Pinyin input
@@ -112,9 +123,9 @@ public class Keyboard2 extends InputMethodService
   KeyboardData latin_text_layout()
   {
     KeyValue a = KeyValue.getKeyByName("a");
-    for (KeyboardData l : _config.layouts)
+    for (int i = 0; i < _config.layouts.size(); i++)
     {
-      KeyboardData layout = (l == null) ? _localeTextLayout : l;
+      KeyboardData layout = text_layout(i);
       if (!requires_pinyin(layout) && layout.getKeys().containsKey(a))
         return layout;
     }
@@ -143,6 +154,62 @@ public class Keyboard2 extends InputMethodService
   {
     int s = _config.layouts.size();
     setTextLayout((_config.get_current_layout() + delta + s) % s);
+  }
+
+  /** Switch to the layout that was used before the current one or, when it is not
+      known, to the next one in the list. Return [false] if there's no other
+      layout to type with. */
+  boolean switch_to_recent_layout()
+  {
+    int n = _config.layouts.size();
+    KeyboardData current = current_text_layout();
+    for (int i = 0; i < n; i++)
+    {
+      int l = (i == 0) ? _config.get_previous_layout()
+        : (_config.get_current_layout() + i) % n;
+      if (l < 0 || l >= n || text_layout(l) == current
+          || !can_type_with(text_layout(l)))
+        continue;
+      setTextLayout(l);
+      return true;
+    }
+    return false;
+  }
+
+  /** Show the layouts, the other panes and the settings. */
+  void open_menu()
+  {
+    if (_menu.is_open())
+      return;
+    KeyboardData current = (_currentSpecialLayout == null) ?
+      current_text_layout() : null;
+    List<KeyboardMenuView.Layout> layouts =
+      new ArrayList<KeyboardMenuView.Layout>();
+    for (int i = 0; i < _config.layouts.size(); i++)
+    {
+      KeyboardData l = text_layout(i);
+      if (!can_type_with(l))
+        continue;
+      String name = (l.name == null || l.name.equals("")) ?
+        getString(R.string.pref_layout_e_custom) : l.name;
+      layouts.add(new KeyboardMenuView.Layout(i, name, l == current));
+    }
+    // From the coordinates of the keys to those of the menu
+    final Rect offset = new Rect();
+    _keyboard_container_view.offsetDescendantRectToMyCoords(
+        _keyboard_layout_view, offset);
+    Rect key = _keyboard_layout_view.key_bounds(KeyValue.SWITCH_RECENT);
+    if (key == null)
+      key = _keyboard_layout_view.key_bounds(KeyValue.KEYBOARD_MENU);
+    if (key != null)
+      key.offset(offset.left, offset.top);
+    _menu.open(layouts, key);
+    _keyboard_layout_view.redirect_touch((v, event) -> {
+      event.offsetLocation(offset.left, offset.top);
+      boolean handled = _menu.onTouch(v, event);
+      event.offsetLocation(-offset.left, -offset.top);
+      return handled;
+    });
   }
 
   void setSpecialLayout(KeyboardData l)
@@ -215,6 +282,8 @@ public class Keyboard2 extends InputMethodService
     _pinyin_candidates_view = (PinyinCandidatesView)_keyboard_container_view.findViewById(R.id.pinyin_candidates_view);
     _pinyin_candidates_view.set_panel((PinyinCandidatesPanel)_keyboard_container_view.findViewById(R.id.pinyin_candidates_panel));
     _pinyin_candidates_view.set_callback(_keyeventhandler);
+    _menu = (KeyboardMenuView)_keyboard_container_view.findViewById(R.id.keyboard_menu);
+    _menu.set_callback(this.new Menu_callback());
   }
 
   InputMethodManager get_imm()
@@ -247,6 +316,10 @@ public class Keyboard2 extends InputMethodService
     if (dict_name == null)
       dict_name = (_config.device_locales.default_ != null) ?
         _config.device_locales.default_.dictionary : null;
+    // Some languages have no dictionary, for example Chinese. Don't make the
+    // user choose if there's no choice.
+    if (dict_name == null && _dictionaries.get_installed().size() == 1)
+      dict_name = _dictionaries.get_installed().iterator().next();
     _dictionaries.set_current_dictionary(_config, dict_name);
   }
 
@@ -442,6 +515,7 @@ public class Keyboard2 extends InputMethodService
   {
     _config.editor_config.refresh(info, getResources());
     refresh_config();
+    _menu.close();
     _currentSpecialLayout = refresh_special_layout();
     _keyboard_layout_view.setKeyboard(current_layout());
     _keyeventhandler.started();
@@ -554,12 +628,16 @@ public class Keyboard2 extends InputMethodService
     _keyeventhandler.finish_composition();
     _pinyin.reset();
     _learned_pinyin_words.save();
+    _menu.close();
     _keyboard_layout_view.reset();
   }
 
   @Override
-  public void onSharedPreferenceChanged(SharedPreferences _prefs, String _key)
+  public void onSharedPreferenceChanged(SharedPreferences _prefs, String key)
   {
+    // Changes together with the current layout, no need to refresh twice
+    if (key != null && key.startsWith("previous_layout_"))
+      return;
     refresh_config();
     _keyboard_layout_view.setKeyboard(current_layout());
   }
@@ -676,6 +754,18 @@ public class Keyboard2 extends InputMethodService
           incrTextLayout(-1);
           break;
 
+        case SWITCH_RECENT:
+          // From an other pane, the last layout is the one used for typing text
+          if (_currentSpecialLayout != null)
+            handle_event_key(KeyValue.Event.SWITCH_TEXT);
+          else if (!switch_to_recent_layout())
+            open_menu();
+          break;
+
+        case KEYBOARD_MENU:
+          open_menu();
+          break;
+
         case SWITCH_GREEKMATH:
           setSpecialLayout(loadNumpad(R.xml.greekmath));
           break;
@@ -767,6 +857,21 @@ public class Keyboard2 extends InputMethodService
     public void launch_dictionaries_activity()
     {
       Keyboard2.this.launch_dictionaries_activity();
+    }
+  }
+
+  final class Menu_callback implements KeyboardMenuView.Callback
+  {
+    @Override
+    public void menu_layout_selected(int index)
+    {
+      setTextLayout(index);
+    }
+
+    @Override
+    public void menu_key_selected(KeyValue key)
+    {
+      _keyeventhandler.key_up(key, Pointers.Modifiers.EMPTY);
     }
   }
 

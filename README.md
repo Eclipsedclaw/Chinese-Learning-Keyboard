@@ -1,78 +1,86 @@
-# Chinese Learning Keyboard (CLK)
-
-A virtual keyboard for Android to type Chinese with Pinyin and to review
-Japanese vocabulary at the same time.
-
-- Pinyin input for simplified Chinese, with all of the letters or with the 9
-  keys of a phone (九键拼音). The words and phrases that you type are proposed
-  first the next time.
-- Japanese translations under the first candidates and for what was just entered,
-  for single words and for short sentences. Those that start with `≈` were
-  translated with simple rules and are sometimes wrong.
-- Hold a candidate, then swipe down to enter it in Japanese or up to enter its
-  Pinyin.
-- Everything is done on the phone. The application is not allowed to access the
-  Internet.
-
-How this works and where the dictionaries come from is described in
-[srcs/pinyin/README.md](srcs/pinyin/README.md).
-
-This is a modified version of
-[Unexpected Keyboard](https://github.com/Julow/Unexpected-Keyboard) and has the
-same [license](LICENSE). The rest of this page is about the original
-application: the store links lead to it, not to this version.
-
-## Unexpected Keyboard [<img src="https://hosted.weblate.org/widget/unexpected-keyboard/svg-badge.svg" alt="État de la traduction" />](https://hosted.weblate.org/engage/unexpected-keyboard/)
-
----
-
-⚠️ Google wants to kill the open-source Android community.
-
-See [keepandroidopen.org](https://keepandroidopen.org/) and the [F-Droid blog](https://f-droid.org/en/2025/09/29/google-developer-registration-decree.html).
-
----
-
 <p align="center">
-<img src="./logo.hex.svg" alt="logo" width="250"/>
+  <img src="logo.svg" alt="" width="112">
 </p>
 
-[<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
-     alt="Get it on F-Droid"
-     height="80">](https://f-droid.org/packages/juloo.keyboard2/)
-[<img src="https://play.google.com/intl/en_us/badges/images/generic/en-play-badge.png"
-     alt="Get it on Google Play"
-     height="80">](https://play.google.com/store/apps/details?id=juloo.keyboard2)
+<h1 align="center">CLK – Chinese Learning Keyboard</h1>
 
-Lightweight and privacy-conscious virtual keyboard for Android.
+<p align="center">
+  An Android keyboard for typing Chinese with Pinyin.<br>
+  It shows how to say what you type in Japanese, to review vocabulary along the way.
+</p>
 
-https://github.com/Julow/Unexpected-Keyboard/assets/2310568/28f8f6fe-ac13-46f3-8c5e-d62443e16d0d
+<p align="center">
+  <b><a href="../../releases/latest">Download the latest version</a></b> · <a href="#中文说明">中文说明</a>
+</p>
 
-The main feature is that you can type more characters by swiping the keys towards the corners.
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="doc/images/type_dark.png"><img src="doc/images/type.png" alt="Typing with the 9-key Pinyin layout. The translation is under the first candidate." width="24%"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="doc/images/card_dark.png"><img src="doc/images/card.png" alt="After entering a sentence, its translation is shown with the reading." width="24%"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="doc/images/panel_dark.png"><img src="doc/images/panel.png" alt="The panel with all of the candidates." width="24%"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="doc/images/menu_dark.png"><img src="doc/images/menu.png" alt="The menu that opens when the globe key is held." width="24%"></picture>
+</p>
 
-This application was originally designed for programmers using Termux.
-Now perfect for everyday use.
+- **Pinyin with 9 keys** (九键拼音) or with all of the letters, for simplified Chinese.
+- **It learns** the words and phrases that you type and proposes them first the next time.
+- **Japanese translations** of words and short sentences. Those that start with `≈` are made with simple rules and are sometimes wrong.
+- **Private**: everything is done on the phone. The app is not allowed to access the Internet.
 
-This application contains no ads and is open source.
+## Install
 
-Usage: to apply the symbols located in the corners of each key, slide your finger in the direction of the symbols. For example, the Settings are opened by sliding in the left down corner.
+1. On your phone, download the APK from the [latest release](../../releases/latest) and open it. Android asks whether your browser is allowed to install apps.
+2. Open **CLK**, tap *Enable keyboard* and then *Select keyboard*.
 
-| <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Screenshot-1" /> | <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Screenshot-2"/> | <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Screenshot-3"/> |
-| --- | --- | --- |
-| <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Screenshot-4" /> | <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Screenshot-5" /> | <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" alt="Screenshot-6" /> |
+It works on Android 5 and later. To update, install the new version over the old one: your settings and the words that it has learned are kept.
 
-## Help translate the application
+## First steps
 
-Improve the application translations [using Weblate](https://hosted.weblate.org/engage/unexpected-keyboard/).
+| To do this | Do that |
+| --- | --- |
+| Switch between Chinese and English | Tap 🌐. It goes back to the keyboard that you used before. |
+| Choose a keyboard, emojis, the clipboard or the settings | Hold 🌐 |
+| See all of the candidates | Tap `∧` at the end of the candidates or drag them up |
+| Enter a word in Japanese | Hold it, then swipe down |
+| Enter its Pinyin | Hold it, then swipe up |
+| Type a symbol in the corner of a key | Swipe the key towards that corner |
 
-[<img src="https://hosted.weblate.org/widget/unexpected-keyboard/multi-auto.svg" alt="État de la traduction" />](https://hosted.weblate.org/engage/unexpected-keyboard/)
+The rest is there when you look for it: more than 90 layouts, optional keys, themes, sizes and your own layouts are in the settings.
 
-## Contributing
+## Build it yourself
 
-For instructions on building the application, see
-[Contributing](CONTRIBUTING.md).
+The APKs are built by GitHub. In your copy of this repository, open the *Actions* tab and start *Make Apk CI*. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build on a computer and how to make a release.
 
-## Acknowledgement
+How the input method works and where the dictionaries come from is described in [srcs/pinyin/README.md](srcs/pinyin/README.md).
 
-The spell checking feature has been funded through through [NGI Mobifree Fund](https://nlnet.nl/mobifree), a fund established by [NLnet](https://nlnet.nl) with financial support from the European Commission's [Next Generation Internet](https://ngi.eu) program. Learn more at the [NLnet project page](https://nlnet.nl/project/UnexpectedKeyboard).
+## Credits
 
-[<img src="https://nlnet.nl/logo/banner.png" alt="NLnet foundation logo" width="20%" />](https://nlnet.nl)
+CLK is a modified version of [Unexpected Keyboard](https://github.com/Julow/Unexpected-Keyboard) by Jules Aguillon and its contributors, who made the keyboard itself: the layouts, the swipes, the themes and much more. Please report problems with CLK here and not to them.
+
+The dictionaries are made from [rime-ice](https://github.com/iDvel/rime-ice), [libpinyin](https://github.com/libpinyin/libpinyin), [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), [CC-CEDICT](https://cc-cedict.org/wiki/), Wiktionary and others. All of them are listed with their licenses in [srcs/pinyin/README.md](srcs/pinyin/README.md).
+
+The code has the [same license](LICENSE) as the original, GPL-3.0.
+
+## 中文说明
+
+CLK 是一款安卓拼音输入法，默认使用**九键拼音**。输入中文时，候选词下方会显示对应的**日语**，打字的同时顺便复习单词。
+
+- 支持简体中文的九键拼音和全键盘拼音。
+- 会记住你输入过的词语和句子，下次优先显示。
+- 可以翻译词语和短句。带 `≈` 的翻译由简单的规则生成，有时会出错。
+- 所有功能都在手机上完成，应用没有联网权限。
+
+**安装**：用手机打开[最新版本](../../releases/latest)，下载 APK 并安装，然后打开 **CLK**，点按“启用键盘”，再点按“选择键盘”。需要安卓 5 或更高版本。更新时直接安装新版本即可，设置和学习过的词语都会保留。
+
+**快速上手**
+
+| 想要 | 操作 |
+| --- | --- |
+| 切换中英文 | 点按 🌐，回到上一次使用的键盘 |
+| 选择键盘、表情、剪贴板、设置 | 长按 🌐 |
+| 查看所有候选词 | 点按候选词右侧的 `∧`，或向上拖动候选词 |
+| 输入日语 | 长按候选词，然后向下滑动 |
+| 输入拼音 | 长按候选词，然后向上滑动 |
+| 输入按键角落的符号 | 在按键上向那个角落滑动 |
+
+更多布局、可选按键、主题和大小等，都可以在设置中慢慢发现。
+
+本项目基于 [Unexpected Keyboard](https://github.com/Julow/Unexpected-Keyboard) 修改而来，使用相同的 GPL-3.0 许可证。

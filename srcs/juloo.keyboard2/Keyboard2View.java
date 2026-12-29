@@ -38,6 +38,11 @@ public class Keyboard2View extends View
 
   private static int _currentWhat = 0;
 
+  /** Number of fingers on the view. */
+  private int _touch_count = 0;
+  /** See [redirect_touch()]. */
+  private View.OnTouchListener _touch_redirect = null;
+
   private Config _config;
 
   private float _keyWidth;
@@ -193,11 +198,53 @@ public class Keyboard2View extends View
     _config.handler.mods_changed(_mods);
   }
 
+  /** Cancel the keys that are being pressed. If a finger is on the view, [l]
+      receives the rest of its movement in place of the keys. */
+  public void redirect_touch(View.OnTouchListener l)
+  {
+    _touch_redirect = (_touch_count == 1) ? l : null;
+    _pointers.cancel_pressed();
+  }
+
+  /** Where a key is, relative to this view. [null] if it's not on the layout. */
+  public Rect key_bounds(KeyValue kv)
+  {
+    KeyboardData.Key searched = _keyboard.findKeyWithValue(kv);
+    float y = _config.marginTop;
+    for (KeyboardData.Row row : _keyboard.rows)
+    {
+      y += row.shift * _tc.row_height;
+      float x = _marginLeft;
+      for (KeyboardData.Key key : row.keys)
+      {
+        x += key.shift * _keyWidth;
+        if (key == searched)
+          return new Rect((int)x, (int)y, (int)(x + key.width * _keyWidth),
+              (int)(y + row.height * _tc.row_height));
+        x += key.width * _keyWidth;
+      }
+      y += row.height * _tc.row_height;
+    }
+    return null;
+  }
+
   @Override
   public boolean onTouch(View v, MotionEvent event)
   {
     int p;
-    switch (event.getActionMasked())
+    int action = event.getActionMasked();
+    boolean is_up = action == MotionEvent.ACTION_UP
+      || action == MotionEvent.ACTION_POINTER_UP;
+    _touch_count = (action == MotionEvent.ACTION_CANCEL) ? 0
+      : event.getPointerCount() - (is_up ? 1 : 0);
+    if (action == MotionEvent.ACTION_DOWN)
+      _touch_redirect = null;
+    if (_touch_redirect != null)
+    {
+      _touch_redirect.onTouch(v, event);
+      return true;
+    }
+    switch (action)
     {
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_POINTER_UP:
@@ -381,7 +428,7 @@ public class Keyboard2View extends View
           drawLabel(canvas, k.keys[0], keyW / 2f + x, y, keyW, keyH, isKeyDown, tc_key);
         for (int i = 1; i < 9; i++)
         {
-          if (k.keys[i] != null)
+          if (k.keys[i] != null && !k.keyHasFlag(i, KeyboardData.Key.F_HIDDEN))
             drawSubLabel(canvas, k.keys[i], x, y, keyW, keyH, i, isKeyDown, tc_key);
         }
         drawIndication(canvas, k, x, y, keyW, keyH, _tc);

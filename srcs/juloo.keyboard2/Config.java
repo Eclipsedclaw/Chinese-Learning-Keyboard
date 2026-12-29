@@ -78,6 +78,10 @@ public final class Config extends ConfigPrefs
       [get_current_layout()] and [set_current_layout()]. */
   int current_layout_narrow;
   int current_layout_wide;
+  /** The layout that was used before the current one, which might not exist
+      anymore. See [get_previous_layout()]. */
+  int previous_layout_narrow;
+  int previous_layout_wide;
   /** Whether to automatically split the layout. */
   public boolean split_layout;
 
@@ -158,6 +162,8 @@ public final class Config extends ConfigPrefs
     clipboard_history_enabled = _prefs.getBoolean("clipboard_history_enabled", false);
     current_layout_narrow = _prefs.getInt("current_layout_portrait", 0);
     current_layout_wide = _prefs.getInt("current_layout_landscape", 0);
+    previous_layout_narrow = _prefs.getInt("previous_layout_portrait", -1);
+    previous_layout_wide = _prefs.getInt("previous_layout_landscape", -1);
     float screen_width_dp = dm.widthPixels / dm.density;
     wide_screen = screen_width_dp >= WIDE_DEVICE_THRESHOLD;
     switch (super.split_layout)
@@ -174,14 +180,33 @@ public final class Config extends ConfigPrefs
             ? current_layout_wide : current_layout_narrow;
   }
 
+  /** Index in 'layouts' of the layout that was used before the current one. This
+      is [-1] when it is not known and it can be out of bounds. */
+  public int get_previous_layout()
+  {
+    return (wide_screen)
+            ? previous_layout_wide : previous_layout_narrow;
+  }
+
   public void set_current_layout(int l)
   {
+    int prev = get_current_layout();
+    if (l == prev)
+      return;
     if (wide_screen)
+    {
+      previous_layout_wide = prev;
       current_layout_wide = l;
+    }
     else
+    {
+      previous_layout_narrow = prev;
       current_layout_narrow = l;
+    }
 
     SharedPreferences.Editor e = _prefs.edit();
+    e.putInt("previous_layout_portrait", previous_layout_narrow);
+    e.putInt("previous_layout_landscape", previous_layout_wide);
     e.putInt("current_layout_portrait", current_layout_narrow);
     e.putInt("current_layout_landscape", current_layout_wide);
     e.apply();

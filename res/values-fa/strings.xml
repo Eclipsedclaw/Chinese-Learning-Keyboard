@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name_release">CLK</string>
-    <string name="app_name_debug">CLK</string>
+    <string name="app_name_debug">CLK (debug)</string>
     <string name="short_description">صفحه‌کلید مجازی سبک و با حفظ حریم خصوصی برای اندروید.</string>
     <string name="store_description">ویژگی اصلی این است که می‌توانید با کشیدن کلید ها به سمت گوشه‌ها، کاراکتر های بیشتری تایپ کنید.\n\nاین برنامه در ابتدا برای برنامه‌نویسانی که از ترموکس (Termux) استفاده می‌کنند طراحی شده بود.\nاکنون برای استفاده روزمره عالی است.\n\nاین برنامه دارای هیچگونه تبلیغاتی نمیباشد و منبع باز محسوب میشود.</string>
     <string name="pref_portrait">در حالت عمودی</string>
@@ -130,6 +130,4 @@
     <string name="pref_clipboard_history_duration_5">حداکثر ۵ دقیقه</string>
     <string name="pref_clipboard_history_duration_30">حداکثر ۳۰ دقیقه</string>
     <string name="pref_clipboard_history_duration_stop">تا زمان بسته شدن برنامه</string>
-    <string name="dictionaries_from_internet">دانلود دیکشنری از اینترنت</string>
-    <string name="dictionaries_download_success">دیکشنری نصب شد</string>
 </resources>

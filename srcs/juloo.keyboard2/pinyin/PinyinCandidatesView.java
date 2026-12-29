@@ -28,8 +28,9 @@ import juloo.keyboard2.VibratorCompat;
 
 /** Show the Pinyin being typed and a scrollable list of candidates. This takes
     the place of [CandidatesView] when typing Pinyin.
-    The button on the right opens [PinyinCandidatesPanel], which shows more
-    candidates. It can also be opened by dragging this view up.
+    The button on the right opens [PinyinCandidatesPanel], which shows all of the
+    candidates in place of this view. It can also be opened by dragging this view
+    up.
     When a candidate is held, moving the finger up enters its Pinyin and moving it
     down enters its translation.
     If translations are enabled, they are shown under the first candidates and
@@ -41,6 +42,8 @@ public final class PinyinCandidatesView extends LinearLayout
   /** Size of elements relative to the height of the view. */
   static final float READING_HEIGHT = 0.3f;
   static final float READING_TEXT_SIZE = 0.24f;
+  /** Used when there's nothing else in this view. */
+  static final float LARGE_READING_TEXT_SIZE = 0.34f;
   static final float CANDIDATE_TEXT_SIZE = 0.42f;
   /** Used when there are translations under the candidates. */
   static final float TRANSLATED_TEXT_SIZE = 0.37f;
@@ -65,6 +68,8 @@ public final class PinyinCandidatesView extends LinearLayout
   PinyinCandidatesPanel _panel;
   Callback _callback = null;
   Config _config = null;
+  /** Height of the view. */
+  float _height = 0;
   /** What [_reading] shows when no candidate is held. */
   String _typed = "";
   List<PinyinDecoder.Candidate> _candidates = Collections.emptyList();
@@ -138,20 +143,27 @@ public final class PinyinCandidatesView extends LinearLayout
     _panel._list.set_can_hold(config.pinyin_swipe);
     float height = config.keyboard_rows_height_pixels
       * (1 - config.key_vertical_margin_ratio);
+    _height = height;
     ViewGroup.LayoutParams p = getLayoutParams();
     p.height = (int)height;
     setLayoutParams(p);
     p = _panel_button.getLayoutParams();
     p.width = (int)height;
     _panel_button.setLayoutParams(p);
-    _reading.setTextSize(TypedValue.COMPLEX_UNIT_PX,
-        height * READING_TEXT_SIZE);
+    refresh_reading_size();
     int row_height = (int)(height * PANEL_ROW_HEIGHT);
     _strip.set_sizes(height * (translator == null ? CANDIDATE_TEXT_SIZE
           : TRANSLATED_TEXT_SIZE), row_height);
     _strip.set_translator(translator, height * TRANSLATION_TEXT_SIZE);
     _card.set_sizes(height * CARD_TEXT_SIZE, height * TRANSLATION_TEXT_SIZE);
     _panel._list.set_sizes(height * CANDIDATE_TEXT_SIZE, row_height);
+    _panel._list.set_translator(translator, height * TRANSLATION_TEXT_SIZE);
+  }
+
+  void refresh_reading_size()
+  {
+    _reading.setTextSize(TypedValue.COMPLEX_UNIT_PX, _height
+        * (_panel.is_open() ? LARGE_READING_TEXT_SIZE : READING_TEXT_SIZE));
   }
 
   /** [entered] are the words that were just entered, see
@@ -162,7 +174,7 @@ public final class PinyinCandidatesView extends LinearLayout
     _typed = reading;
     show_typed();
     _candidates = candidates;
-    _strip.set_candidates(candidates, 0);
+    _strip.set_candidates(candidates);
     scroll_to_start();
     List<JapaneseTranslator.Part> translation = (_translator == null) ?
       Collections.<JapaneseTranslator.Part>emptyList()
@@ -238,28 +250,30 @@ public final class PinyinCandidatesView extends LinearLayout
   @Override
   public void candidate_released() { show_typed(); }
 
-  /** The panel stays closed if every candidate is visible without it. */
+  /** Move the candidates into the panel, where all of them are shown starting
+      from the first one. The panel stays closed if every candidate is visible
+      without it. */
   public void set_panel_open(boolean open)
   {
-    if (open && count_visible() < _candidates.size())
+    open = open && count_visible() < _candidates.size();
+    if (open)
     {
-      // The panel starts where this view ends
-      scroll_to_start();
-      _panel.set_candidates(_candidates, count_visible());
+      scroll_to_start(); // For when the panel is closed
+      _panel.set_candidates(_candidates);
       _panel.open();
     }
     else
-    {
-      open = false;
       _panel.close();
-    }
+    _scroll.setVisibility(open ? View.GONE : View.VISIBLE);
+    refresh_reading_size();
     _panel_button.setRotation(open ? 180 : 0);
   }
 
-  /** Number of candidates that are visible without scrolling. */
+  /** Number of candidates that are visible without scrolling and without the
+      panel. */
   int count_visible()
   {
-    return _strip.count_visible(_scroll.getWidth());
+    return _strip.count_visible(_column.getWidth());
   }
 
   void scroll_to_start()

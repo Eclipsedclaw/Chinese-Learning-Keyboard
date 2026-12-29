@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<juloo.keyboard2.RoundedTopLayout xmlns:android="http://schemas.android.com/apk/res/android" android:hardwareAccelerated="false" android:orientation="vertical" android:background="?attr/colorKeyboard">
-  <juloo.keyboard2.suggestions.CandidatesView android:id="@+id/candidates_view" style="@style/candidates_view">
-    <TextView android:id="@+id/candidates_emoji" style="@style/candidates_emoji"/>
-    <TextView android:id="@+id/candidates_left" style="@style/candidates_item"/>
-    <TextView android:id="@+id/candidates_middle" style="@style/candidates_item"/>
-    <TextView android:id="@+id/candidates_right" style="@style/candidates_item"/>
-    <TextView android:id="@+id/candidates_lang_name" style="@style/candidates_lang_name"/>
-    <Button android:id="@+id/dictionary_switch" style="@style/change_dictionary"/>
-  </juloo.keyboard2.suggestions.CandidatesView>
-  <juloo.keyboard2.pinyin.PinyinCandidatesView android:id="@+id/pinyin_candidates_view" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"/>
-  <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
-    <juloo.keyboard2.Keyboard2View android:id="@+id/keyboard_view" android:layout_width="match_parent" android:layout_height="wrap_content"/>
-    <juloo.keyboard2.pinyin.PinyinCandidatesPanel android:id="@+id/pinyin_candidates_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:background="?attr/colorKeyboard" android:visibility="gone"/>
-  </FrameLayout>
+<juloo.keyboard2.RoundedTopLayout xmlns:android="http://schemas.android.com/apk/res/android" android:hardwareAccelerated="false" android:background="?attr/colorKeyboard">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <juloo.keyboard2.suggestions.CandidatesView android:id="@+id/candidates_view" style="@style/candidates_view">
+      <TextView android:id="@+id/candidates_emoji" style="@style/candidates_emoji"/>
+      <TextView android:id="@+id/candidates_left" style="@style/candidates_item"/>
+      <TextView android:id="@+id/candidates_middle" style="@style/candidates_item"/>
+      <TextView android:id="@+id/candidates_right" style="@style/candidates_item"/>
+      <TextView android:id="@+id/candidates_lang_name" style="@style/candidates_lang_name"/>
+      <Button android:id="@+id/dictionary_switch" style="@style/change_dictionary"/>
+    </juloo.keyboard2.suggestions.CandidatesView>
+    <juloo.keyboard2.pinyin.PinyinCandidatesView android:id="@+id/pinyin_candidates_view" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+      <juloo.keyboard2.Keyboard2View android:id="@+id/keyboard_view" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <juloo.keyboard2.pinyin.PinyinCandidatesPanel android:id="@+id/pinyin_candidates_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:background="?attr/colorKeyboard" android:visibility="gone"/>
+    </FrameLayout>
+  </LinearLayout>
+  <juloo.keyboard2.KeyboardMenuView android:id="@+id/keyboard_menu" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone"/>
 </juloo.keyboard2.RoundedTopLayout>

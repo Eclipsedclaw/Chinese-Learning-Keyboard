@@ -66,6 +66,21 @@ public final class Pointers implements Handler.Callback
     _ptrs.clear();
   }
 
+  /** Forget about the keys that are being pressed. Latched and locked keys are
+      not affected. */
+  public void cancel_pressed()
+  {
+    for (int i = _ptrs.size() - 1; i >= 0; i--)
+    {
+      Pointer p = _ptrs.get(i);
+      if (p.hasFlagsAny(FLAG_P_LATCHED))
+        continue;
+      stopLongPress(p);
+      _ptrs.remove(i);
+    }
+    _handler.onPointerFlagsChanged(false);
+  }
+
   public boolean isKeyDown(KeyboardData.Key k)
   {
     for (Pointer p : _ptrs)

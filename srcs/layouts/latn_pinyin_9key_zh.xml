@@ -5,7 +5,10 @@ script="pinyin" enables the Pinyin input method, see [latn_pinyin_zh.xml].
 
 Letters are arranged like on a phone keypad. The "pinyin_*" keys stand for any of
 their letters, for example "pinyin_abc" is either a, b or c, and the right one is
-guessed. Swiping types an exact letter.
+guessed. Swiping types an exact letter: to the left for the first one, up for the
+second one, to the right for the third one and down for the fourth one. These
+letters are "hidden" to keep the keyboard clean, only the punctuation is visible in
+the corners.
 
 The "pinyin_choice_*" keys show the possible readings of the first syllable, which
 allow to correct the guess. They type punctuation when nothing is being typed.
@@ -15,22 +18,22 @@ allow to correct the guess. They type punctuation when nothing is being typed.
   <row>
     <key width="1.8" role="action" c="pinyin_choice_1" se="pinyin_choice_4"/>
     <key width="2.15" c="pinyin_separator" nw="\@" ne="\#" sw="——" se="1"/>
-    <key width="2.15" c="pinyin_abc" w="a" n="b" e="c" se="2"/>
-    <key width="2.15" c="pinyin_def" w="d" n="e" e="f" se="3"/>
+    <key width="2.15" c="pinyin_abc" w="hidden a" n="hidden b" e="hidden c" se="2"/>
+    <key width="2.15" c="pinyin_def" w="hidden d" n="hidden e" e="hidden f" se="3"/>
     <key width="1.75" role="action" c="backspace" ne="delete" nw="loc esc" sw="loc tab"/>
   </row>
   <row>
     <key width="1.8" role="action" c="pinyin_choice_2" se="pinyin_choice_5"/>
-    <key width="2.15" c="pinyin_ghi" w="g" n="h" e="i" se="4"/>
-    <key width="2.15" c="pinyin_jkl" w="j" n="k" e="l" se="5"/>
-    <key width="2.15" c="pinyin_mno" w="m" n="n" e="o" se="6"/>
+    <key width="2.15" c="pinyin_ghi" w="hidden g" n="hidden h" e="hidden i" se="4"/>
+    <key width="2.15" c="pinyin_jkl" w="hidden j" n="hidden k" e="hidden l" se="5"/>
+    <key width="2.15" c="pinyin_mno" w="hidden m" n="hidden n" e="hidden o" se="6"/>
     <key width="1.75" role="action" c="，" nw="“" ne="”" sw="（" se="）"/>
   </row>
   <row>
     <key width="1.8" role="action" c="pinyin_choice_3" se="pinyin_choice_6"/>
-    <key width="2.15" c="pinyin_pqrs" w="p" n="q" e="r" s="s" se="7"/>
-    <key width="2.15" c="pinyin_tuv" w="t" n="u" e="v" se="8"/>
-    <key width="2.15" c="pinyin_wxyz" w="w" n="x" e="y" s="z" se="9"/>
+    <key width="2.15" c="pinyin_pqrs" w="hidden p" n="hidden q" e="hidden r" s="hidden s" se="7"/>
+    <key width="2.15" c="pinyin_tuv" w="hidden t" n="hidden u" e="hidden v" se="8"/>
+    <key width="2.15" c="pinyin_wxyz" w="hidden w" n="hidden x" e="hidden y" s="hidden z" se="9"/>
     <key width="1.75" role="action" c="。" nw="《" ne="》" sw="～" se="0"/>
   </row>
 </keyboard>

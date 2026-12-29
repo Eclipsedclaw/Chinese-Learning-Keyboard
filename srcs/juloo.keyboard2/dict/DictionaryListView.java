@@ -43,14 +43,20 @@ public class DictionaryListView extends LinearLayout
     SupportedDictionaries ds = SupportedDictionaries.get(ctx.getResources());
     DeviceLocales locales = DeviceLocales.load(ctx);
     for (DeviceLocales.Loc loc : locales.installed)
-    {
-      if (loc.dictionary != null)
-      {
-        int idx = ds.find(loc.dictionary);
-        if (idx >= 0)
-          inflate_item(ctx, ds, idx);
-      }
-    }
+      inflate_item_if_known(ctx, ds, loc.dictionary);
+    // Some languages have no dictionary, for example Chinese. Suggest the one
+    // for QWERTY (US), which is one of the default layouts.
+    if (_dict_views.isEmpty())
+      inflate_item_if_known(ctx, ds, "en_US");
+  }
+
+  /** [dict_name] might be [null]. */
+  void inflate_item_if_known(Context ctx, SupportedDictionaries ds,
+      String dict_name)
+  {
+    int idx = ds.find(dict_name);
+    if (idx >= 0)
+      inflate_item(ctx, ds, idx);
   }
 
   void inflate_views_all(Context ctx)

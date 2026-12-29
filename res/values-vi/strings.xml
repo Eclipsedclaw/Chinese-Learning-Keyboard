@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name_release">CLK</string>
-    <string name="app_name_debug">CLK</string>
+    <string name="app_name_debug">CLK (debug)</string>
     <string name="short_description">Bàn phím ảo gọn nhẹ và tôn trọng quyền riêng tư cho Android.</string>
     <string name="store_description">Chức năng chính là dễ dàng gõ nhiều ký tự bằng cách kéo phím về góc của nó.\n\nỨng dụng này ban đầu được thiết kế cho các lập trình viên dùng Termux.\nBây giờ đã hoàn hảo cho việc sử dụng hàng ngày.\n\nỨng dụng này không chứa quảng cáo, có mã nguồn mở.</string>
     <string name="pref_portrait">Trong chế độ chân dung</string>
@@ -152,8 +152,6 @@
     <string name="pref_clipboard_history_duration_30">Nhiều nhất 30 phút</string>
     <string name="pref_clipboard_history_duration_stop">Cho đến khi ứng dụng ngừng hoạt động</string>
     <string name="pref_dialog_edit_text">Tùy chỉnh</string>
-    <string name="dictionaries_from_internet">Tải xuống một từ điển từ Internet</string>
-    <string name="dictionaries_download_success">Đã tải từ điển</string>
     <string name="dictionaries_download_failed">Tải xuống thất bại: Vui lòng kiểm tra internet</string>
     <string name="candidates_status_click_to_install">Nhấn để tải xuống từ điển cho %s</string>
     <string name="dictionary_switcher_title">Thay đổi ngôn ngữ</string>

@@ -7,7 +7,7 @@
     <string name="pref_number_row_title">Näita numbrite rida</string>
     <string name="pref_numpad_layout">Numbriklahvistiku paigutus</string>
     <string name="app_name_release">CLK</string>
-    <string name="app_name_debug">CLK</string>
+    <string name="app_name_debug">CLK (debug)</string>
     <string name="short_description">Väike ja privaatsusteadlik klahvistik Androidile.</string>
     <string name="pref_numpad_layout_e_high_first">Esmalt suuremad numbrid</string>
     <string name="pref_numpad_layout_e_low_first">Esmalt väiksemad numbrid</string>
@@ -134,7 +134,6 @@
     <string name="pref_clipboard_history_duration_30">Kuni 30 minutit</string>
     <string name="pref_clipboard_history_duration_stop">Kuni rakendus peatub</string>
     <string name="pref_dialog_edit_text">Sinu määratlus</string>
-    <string name="dictionaries_from_internet">Laadi sõnastik internetist alla</string>
     <string name="key_descr_º">Järgarvu tunnus</string>
     <string name="key_descr_superscript">Ülaindeks</string>
     <string name="key_descr_subscript">Alaindeks</string>
@@ -143,7 +142,6 @@
     <string name="key_descr_home">Algus</string>
     <string name="key_descr_end">Lõpp</string>
     <string name="key_descr_ª">Järgarvu tunnus</string>
-    <string name="dictionaries_download_success">Sõnastik on paigaldatud</string>
     <string name="key_descr_clipboard">Lõikelaua haldur</string>
     <string name="key_descr_combining">Täpitähemärkide kombineerimine</string>
     <string name="key_descr_dead_key">Surnud klahv</string>

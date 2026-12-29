@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name_release">CLK</string>
-    <string name="app_name_debug">CLK</string>
+    <string name="app_name_debug">CLK (debug)</string>
     <string name="short_description">Lahka in zasebnostno ozaveščena virtualna tipkovnica za Android.</string>
     <string name="store_description">Glavna značilnost je, da lahko vnesete več znakov tako, da tipke povlečete proti vogalom.\n\nTa aplikacija je bila prvotno zasnovana za programerje, ki uporabljajo Termux.\nZdaj je odlična za vsakodnevno uporabo.\n\nTa aplikacija ne vsebuje oglasov in je odprtokodna.</string>
     <string name="pref_portrait">V pokončnem načinu</string>
@@ -158,8 +158,6 @@
     <string name="pref_clipboard_history_duration_30">Največ 30 minut</string>
     <string name="pref_clipboard_history_duration_stop">Dokler se aplikacija ne ustavi</string>
     <string name="pref_dialog_edit_text">Določitev po meri</string>
-    <string name="dictionaries_from_internet">Prenesi slovar iz interneta</string>
-    <string name="dictionaries_download_success">Slovar je nameščen</string>
     <string name="dictionaries_download_failed">Prenos ni uspel: Omogočite dostop do interneta</string>
     <string name="candidates_status_click_to_install">Kliknite za namestitev slovarja za %s</string>
     <string name="dictionary_switcher_title">Spremeni jezik</string>

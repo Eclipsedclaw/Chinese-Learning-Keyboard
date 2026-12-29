@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name_release">CLK</string>
-    <string name="app_name_debug">CLK</string>
+    <string name="app_name_debug">CLK (debug)</string>
     <string name="short_description">Magaan at privacy-conscious na virtual keyboard sa Android.</string>
     <string name="store_description">Ang pangunahing feature ay maaari kang mag-type ng mas marami pang karakter sa pag-swipe sa gilid ng mga key.\n\nNoong simula, ginawa itong application para sa mga programmer sa na nagte-Termux.\nNgayo\'y perpekto na sa pang-araw-araw.\n\nWalang ads at Open Source ang application na ito.</string>
     <string name="pref_portrait">Nakapatayo</string>
@@ -158,8 +158,6 @@
     <string name="pref_clipboard_history_duration_30">Hanggang 30 minuto</string>
     <string name="pref_clipboard_history_duration_stop">Hanggang tumigil ang app</string>
     <string name="pref_dialog_edit_text">Personalisadong kahulugan</string>
-    <string name="dictionaries_from_internet">Mag-download ng dictionary sa Internet</string>
-    <string name="dictionaries_download_success">Na-install na ang dictionary</string>
     <string name="dictionaries_download_failed">Nabigo ang pag-download: Payagan ang akses sa internet</string>
     <string name="candidates_status_click_to_install">Pindutin para mag-install ng dictionary sa %s</string>
     <string name="dictionary_switcher_title">Palitan ang wika</string>

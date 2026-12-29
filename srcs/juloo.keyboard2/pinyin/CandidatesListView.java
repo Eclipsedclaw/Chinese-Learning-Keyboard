@@ -53,21 +53,21 @@ final class CandidatesListView extends View
   /** Height of the rows of the grid. */
   int _row_height = 1;
   List<PinyinDecoder.Candidate> _candidates = Collections.emptyList();
-  /** Index of the first candidate that is shown. */
-  int _first = 0;
   /** [null] if translations are not shown. */
   JapaneseTranslator _translator = null;
-  /** The translations of the first candidates that are shown. */
+  float _note_size = 0;
+  /** The translations of the first candidates. */
   List<List<Note>> _notes = Collections.emptyList();
+  /** The last row of the grid on which there are translations. */
+  int _last_note_row = -1;
   /** Width for which the positions below were computed. [-1] when they must be
       computed again. */
   int _placed_width = -1;
-  /** Position of the candidates that are shown, starting from [_first]. */
+  /** Position of the candidates. */
   float[] _left = new float[0];
   float[] _right = new float[0];
   int[] _row = new int[0];
-  /** The candidate that is being held, starting from [_first]. [-1] if there's
-      none. */
+  /** Index of the candidate that is being held. [-1] if there's none. */
   int _held = -1;
   /** What is entered when the finger is lifted. [null] for nothing. */
   PinyinComposer.Form _held_form = null;
@@ -114,7 +114,7 @@ final class CandidatesListView extends View
           {
             int i = index_at(e.getX(), e.getY());
             if (i != -1)
-              _listener.candidate_selected(candidate(i),
+              _listener.candidate_selected(_candidates.get(i),
                   PinyinComposer.Form.CHINESE);
             return true;
           }
@@ -147,15 +147,14 @@ final class CandidatesListView extends View
   void set_translator(JapaneseTranslator translator, float text_size)
   {
     _translator = translator;
+    _note_size = text_size;
     _note_paint.setTextSize(text_size);
     refresh();
   }
 
-  /** Show the candidates starting from [first]. */
-  void set_candidates(List<PinyinDecoder.Candidate> candidates, int first)
+  void set_candidates(List<PinyinDecoder.Candidate> candidates)
   {
     _candidates = candidates;
-    _first = first;
     refresh();
   }
 
@@ -164,7 +163,7 @@ final class CandidatesListView extends View
     stop_holding();
     _notes = new ArrayList<List<Note>>();
     if (_translator != null)
-      for (int i = _first; i < Math.min(NOTES_COUNT, _candidates.size()); i++)
+      for (int i = 0; i < Math.min(NOTES_COUNT, _candidates.size()); i++)
         _notes.add(make_notes(_candidates.get(i)));
     _placed_width = -1;
     if (!_is_grid)
@@ -217,7 +216,8 @@ final class CandidatesListView extends View
     if (width == _placed_width)
       return;
     _placed_width = width;
-    int n = _candidates.size() - _first;
+    _last_note_row = -1;
+    int n = _candidates.size();
     float column = Math.max(1, (_text_size + _gap) * 2);
     column = width / Math.max(1, (float)Math.floor(width / column));
     _left = new float[n];
@@ -244,15 +244,20 @@ final class CandidatesListView extends View
       x += w;
       _right[i] = x;
       _row[i] = row;
+      if (notes(i).size() > 0)
+        _last_note_row = row;
     }
   }
 
-  PinyinDecoder.Candidate candidate(int i)
-  {
-    return _candidates.get(_first + i);
-  }
+  String text(int i) { return _candidates.get(i).text; }
 
-  String text(int i) { return candidate(i).text; }
+  /** Whether there's space for translations under the candidates of a row. On a
+      single row, this doesn't depend on what the candidates are because they
+      would move while typing. */
+  boolean has_notes(int row)
+  {
+    return _is_grid ? row <= _last_note_row : _translator != null;
+  }
 
   /** Number of candidates on the first row that are entirely visible when the
       view is not wider than [width]. */
@@ -264,8 +269,7 @@ final class CandidatesListView extends View
     return n;
   }
 
-  /** The candidate at a position, starting from [_first]. [-1] if there's
-      none. */
+  /** Index of the candidate at a position. [-1] if there's none. */
   int index_at(float x, float y)
   {
     int row = _is_grid ? (int)(y / _row_height) : 0;
@@ -305,7 +309,7 @@ final class CandidatesListView extends View
     if (form == _held_form)
       return;
     _held_form = form;
-    _listener.candidate_held(candidate(_held), form);
+    _listener.candidate_held(_candidates.get(_held), form);
     invalidate();
   }
 
@@ -330,7 +334,7 @@ final class CandidatesListView extends View
         set_held_form(form);
         break;
       case MotionEvent.ACTION_UP:
-        PinyinDecoder.Candidate c = candidate(_held);
+        PinyinDecoder.Candidate c = _candidates.get(_held);
         stop_holding();
         if (form != null)
           _listener.candidate_selected(c, form);
@@ -367,10 +371,9 @@ final class CandidatesListView extends View
     boolean clipped = canvas.getClipBounds(_clip);
     int height = _is_grid ? _row_height : getHeight();
     float text_height = _paint.descent() - _paint.ascent();
-    float note_height = (_translator == null) ? 0
-      : _note_paint.descent() - _note_paint.ascent();
-    float baseline = (height - text_height - note_height) / 2 - _paint.ascent();
-    float note_baseline = baseline + _paint.descent() - _note_paint.ascent();
+    float note_height = _note_paint.descent() - _note_paint.ascent();
+    // From the bottom of a candidate to the baseline of its translation
+    float note_baseline = _paint.descent() - _note_paint.ascent();
     for (int i = 0; i < _right.length; i++)
     {
       int top = _row[i] * height;
@@ -386,28 +389,40 @@ final class CandidatesListView extends View
         canvas.drawRoundRect(_left[i] + mx, top + my, _right[i] - mx,
             top + height - my, _corner_radius, _corner_radius, _held_paint);
       }
+      float baseline = top - _paint.ascent() + (height - text_height
+          - (has_notes(_row[i]) ? note_height : 0)) / 2;
       // The first candidate is entered by the space bar
-      boolean is_first = _first + i == 0;
-      _paint.setColor(is_first ? _first_label_color : _label_color);
-      _paint.setFakeBoldText(is_first && _first_is_bold);
+      _paint.setColor(i == 0 ? _first_label_color : _label_color);
+      _paint.setFakeBoldText(i == 0 && _first_is_bold);
       String text = text(i);
-      if (_is_grid) // Make long candidates fit in the grid
-        _paint.setTextSize(_text_size * Math.min(1,
-              (_right[i] - _left[i] - _gap) / _paint.measureText(text)));
+      float scale = fit(i, _paint.measureText(text));
+      _paint.setTextSize(_text_size * scale);
       float center = (_left[i] + _right[i]) / 2;
-      canvas.drawText(text, center, top + baseline, _paint);
+      canvas.drawText(text, center, baseline, _paint);
       _paint.setTextSize(_text_size);
       _paint.setFakeBoldText(false);
       for (Note note : notes(i))
-        canvas.drawText(note.text, note_center(note, i, center),
-            top + note_baseline, _note_paint);
+      {
+        _note_paint.setTextSize(_note_size
+            * (note.whole ? fit(i, note.width) : scale));
+        canvas.drawText(note.text, note_center(note, i, center, scale),
+            baseline + note_baseline, _note_paint);
+      }
+      _note_paint.setTextSize(_note_size);
     }
   }
 
-  float note_center(Note note, int i, float candidate_center)
+  /** How much to shrink a text to make it fit in the grid. */
+  float fit(int i, float text_width)
   {
-    float x = candidate_center + note.x;
-    if (i > 0 || !note.whole)
+    return _is_grid ? Math.min(1, (_right[i] - _left[i] - _gap) / text_width) : 1;
+  }
+
+  /** [scale] is how much the candidate was shrunk. */
+  float note_center(Note note, int i, float candidate_center, float scale)
+  {
+    float x = candidate_center + note.x * scale;
+    if (_is_grid || i > 0 || !note.whole)
       return x;
     // A sentence can be wider than what is visible without scrolling
     int visible = ((View)getParent()).getWidth();

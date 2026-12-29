@@ -182,6 +182,8 @@ Value                  | Meaning
 `switch_back_emoji`    | Switch to the text layer from the emoji layer.
 `switch_forward`       | Change the keyboard layout, as long as Unexpected Keyboard has multiple keyboard layouts enabled in the settings.
 `switch_backward`      | Change the keyboard layout to the previous one in the list.
+`switch_recent`        | Globe icon; switch to the layout that was used before the current one. Long press to open the keyboard menu.
+`keyboard_menu`        | Open a menu to choose a layout, the emoji pane, the clipboard pane, an other input method or the settings.
 `switch_greekmath`     | Switch to the Greek & Math Symbols layer.
 `switch_clipboard`     | Switch to the clipboard pane.
 `change_method`        | Open the input method picker dialog.

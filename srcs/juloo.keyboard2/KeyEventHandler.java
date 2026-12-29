@@ -123,6 +123,12 @@ public final class KeyEventHandler
       case Compose_pending:
         _autocap.stop();
         break;
+      case Event:
+        // Don't wait for the next key_up: the menu is shown while the key is
+        // held and the finger can slide to it.
+        if (isSwipe && key.getEvent() == KeyValue.Event.KEYBOARD_MENU)
+          _recv.handle_event_key(key.getEvent());
+        break;
       case Slider:
         // Don't wait for the next key_up and move the cursor right away. This
         // is called after the trigger distance have been travelled.

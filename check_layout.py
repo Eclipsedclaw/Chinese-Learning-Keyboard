@@ -63,7 +63,7 @@ def parse_row_from_et(row, keys):
     for key_elt in row:
         for attr in key_elt.keys():
             if attr in KEY_ATTRIBUTES:
-                k = key_elt.get(attr).removeprefix("\\")
+                k = key_elt.get(attr).removeprefix("hidden ").removeprefix("\\")
                 keys.setdefault(k, []).append(key_elt)
 
 def parse_layout(fname):
@@ -120,7 +120,7 @@ def check_layout(layout):
         warn("Layout doesn't specify a script.")
 
     should_have_role(keys_map, "action",
-                     [ "shift", "ctrl", "fn", "backspace", "enter" ])
+                     [ "shift", "ctrl", "switch_recent", "backspace", "enter" ])
     should_have_role(keys_map, "space_bar", [ "space" ])
 
     keys_without_loc = set(( k.removeprefix("loc ") for k in keys ))

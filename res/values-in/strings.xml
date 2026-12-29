@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name_release">CLK</string>
-    <string name="app_name_debug">CLK</string>
+    <string name="app_name_debug">CLK (debug)</string>
     <string name="short_description">Keyboard virtual yang ringan dan menjaga privasi untuk Android.</string>
     <string name="store_description">Fitur utamanya adalah Anda dapat mengetik lebih banyak karakter dengan menggeser tombol ke arah sudut.\n\nAplikasi ini awalnya dirancang untuk programmer yang menggunakan Termux.\nSekarang juga sempurna untuk penggunaan sehari-hari.\n\nAplikasi ini tidak mengandung iklan dan bersifat open source.</string>
     <string name="pref_portrait">Dalam mode potret</string>
@@ -157,8 +157,6 @@
     <string name="pref_clipboard_history_duration_30">Maksimal 30 menit</string>
     <string name="pref_clipboard_history_duration_stop">Sampai aplikasi berhenti</string>
     <string name="pref_dialog_edit_text">Definisi kustom</string>
-    <string name="dictionaries_from_internet">Unduh kamus dari Internet</string>
-    <string name="dictionaries_download_success">Kamus terinstal</string>
     <string name="dictionaries_download_failed">Pengunduhan gagal: Harap izinkan akses internet</string>
     <string name="candidates_status_click_to_install">Klik untuk menginstal kamus untuk %s</string>
     <string name="pref_physical_keyboard_behavior">Ketika terhubung ke keyboard fisik</string>

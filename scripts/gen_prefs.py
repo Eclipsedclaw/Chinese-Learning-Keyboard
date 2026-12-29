@@ -23,7 +23,7 @@ def preferences():
         ("no_number_row", "pref_show_number_row_no_number_row"),
         ("no_symbols", "pref_show_number_row_no_symbols"),
         ("symbols", "pref_show_number_row_symbols"),
-      ], title="pref_number_row_title"),
+      ], default="symbols", title="pref_number_row_title"),
       Enum("show_numpad", [
         ("never", "pref_show_numpad_never"),
         ("landscape", "pref_show_numpad_landscape"),
@@ -94,7 +94,7 @@ def preferences():
       Int("longpress_interval", 65, 5, 100,
           title="pref_long_interval_title", summary="%sms",
           dependency="keyrepeat_enabled"),
-      Bool("lock_double_tap", False, title="pref_lock_double_tap_title",
+      Bool("lock_double_tap", True, title="pref_lock_double_tap_title",
            summary="@string/pref_lock_double_tap_summary"),
       Enum("physical_keyboard_behavior", [
         ("hide", "pref_physical_keyboard_behavior_hide"),

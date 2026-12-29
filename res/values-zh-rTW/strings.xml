@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name_release">CLK</string>
-    <string name="app_name_debug">CLK</string>
+    <string name="app_name_debug">CLK (debug)</string>
     <string name="short_description">為Android打造的輕量、注重隱私的虛擬鍵盤。</string>
     <string name="store_description">你能透過往按鍵角落滑動來輸入更多字元。\n\n該軟體原先被設計給Termux使用者使用。\n現在已完善並可日用。\n\n此應用程式無任何廣告並且是開源的。</string>
     <string name="pref_portrait">直向螢幕模式</string>
@@ -122,6 +122,7 @@
     <string name="launcher_button_imepicker">選擇鍵盤</string>
     <string name="launcher_button_dictionaries">下載字典</string>
     <string name="launcher_description">此應用程式是一個虛擬鍵盤。透過下面的按鈕前往系統設定啟用CLK。</string>
+    <string name="launcher_switch_key">點按 🌐 鍵，在最近使用的兩個鍵盤之間切換。長按 🌐 鍵開啟選單，可以選擇鍵盤、表情符號、剪貼簿和設定。</string>
     <string name="launcher_sourcecode">這是一個免費且開源的應用程式。你可以在GitHub上找到原始碼，或是回報錯誤。</string>
     <string name="launcher_tryhere">啟用鍵盤後，你可以在這裡測試鍵盤：</string>
     <string name="launcher_tryhere_hint">試試看</string>
@@ -167,7 +168,27 @@
     <string name="pref_clipboard_history_duration_30">最多半小時</string>
     <string name="pref_clipboard_history_duration_stop">直到程式停止</string>
     <string name="pref_dialog_edit_text">自定義</string>
-    <string name="dictionaries_from_internet">從網路下載字典</string>
-    <string name="dictionaries_download_success">字典已安裝</string>
-    <string name="pinyin_more_candidates">顯示更多候選字</string>
+    <string name="pinyin_more_candidates">顯示所有候選字</string>
+    <string name="menu_emoji">表情符號</string>
+    <string name="menu_other_keyboards">其他輸入法</string>
+    <string name="menu_settings">設定</string>
+    <string name="pref_suggestions_add_space_title">自動加入空格</string>
+    <string name="pref_suggestions_add_space_summary">選擇建議的單字後加入一個空格</string>
+    <string name="pref_theme_e_dracula">德古拉（Dracula）</string>
+    <string name="pref_theme_e_gradientpurplepink">紫粉漸層</string>
+    <string name="dictionaries_installed">已安裝的字典：</string>
+    <string name="dictionaries_available">鍵盤沒有網路權限，需要用瀏覽器下載字典。只需兩個步驟：\n\n1. 點按下面的語言，將字典下載到裝置。\n2. 點按上面的按鈕匯入字典。\n\n可用的字典：</string>
+    <string name="dictionaries_download_failed">下載失敗</string>
+    <string name="dictionaries_import_button">匯入字典檔案</string>
+    <string name="dictionaries_import_success">字典已匯入</string>
+    <string name="dictionaries_import_failed">匯入失敗：不是有效的字典</string>
+    <string name="candidates_status_click_to_install">點按以安裝%s的字典</string>
+    <string name="dictionary_switcher_title">切換字典</string>
+    <string name="pref_physical_keyboard_behavior">連接實體鍵盤時</string>
+    <string name="pref_physical_keyboard_behavior_hide">全部隱藏</string>
+    <string name="pref_physical_keyboard_behavior_show">全部顯示</string>
+    <string name="pref_split_layout">分離式佈局</string>
+    <string name="pref_split_layout_never">永不</string>
+    <string name="pref_split_layout_landscape">橫向模式下</string>
+    <string name="pref_split_layout_wide">在寬螢幕上</string>
 </resources>

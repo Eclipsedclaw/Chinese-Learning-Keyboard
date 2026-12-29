@@ -27,6 +27,12 @@ public final class DictionarySwitcher
   public void choose()
   {
     final List<String> dict_names = new ArrayList<String>(_dicts.get_installed());
+    if (dict_names.isEmpty())
+    {
+      // Nothing to choose from
+      _callback.launch_dictionaries_activity();
+      return;
+    }
     List<String> labels = new ArrayList<String>();
     for (String name : dict_names)
       labels.add(_sd.get_display_name(name));

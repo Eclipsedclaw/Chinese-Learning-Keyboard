@@ -12,16 +12,31 @@ dependencies {
   testImplementation("junit:junit:4.13.2")
 }
 
+// The version of a release is chosen when it is made, see
+// '.github/workflows/release.yml'. The code of version "1.2.3" is 10203, it must
+// be higher than the one of the previous release.
+val appVersion = System.getenv("VERSION_NAME") ?: "1.0"
+val appVersionCode = (appVersion.split(".") + listOf("0", "0")).take(3)
+  .fold(0) { code, number -> code * 100 + number.toInt() }
+
 android {
+  // The name of the Java package. It is still the one of the original application.
   namespace = "juloo.keyboard2"
   compileSdkVersion = "android-36"
 
   defaultConfig {
-    applicationId = "juloo.keyboard2"
+    // Never change it: the new version would be a different application, without
+    // the settings and the learned words of the previous one.
+    applicationId = "chinese.learning.keyboard"
     minSdk = 21
     targetSdk { version = release(36) }
-    versionCode = 58
-    versionName = "2.2.1"
+    versionCode = appVersionCode
+    versionName = appVersion
+    // The link to the source code when built by GitHub Actions. Otherwise, it is
+    // defined in 'res/values/untranslated_strings.xml'.
+    System.getenv("GITHUB_REPOSITORY")?.let {
+      resValue("string", "launcher_repo_url", "https://github.com/$it")
+    }
     vectorDrawables.generatedDensities() // Reproducibility
   }
 

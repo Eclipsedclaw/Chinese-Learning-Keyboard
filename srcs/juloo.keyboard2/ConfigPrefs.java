@@ -55,7 +55,7 @@ public class ConfigPrefs
 
   protected void load(SharedPreferences prefs)
   {
-    number_row = Number_row.of_string(prefs.getString("number_row", "no_number_row"), Number_row.No_number_row);
+    number_row = Number_row.of_string(prefs.getString("number_row", "symbols"), Number_row.Symbols);
     show_numpad = Show_numpad.of_string(prefs.getString("show_numpad", "never"), Show_numpad.Never);
     numpad_layout = Numpad_layout.of_string(prefs.getString("numpad_layout", "high_first"), Numpad_layout.High_first);
     split_layout = Split_layout.of_string(prefs.getString("split_layout", "wide"), Split_layout.Wide);
@@ -71,7 +71,7 @@ public class ConfigPrefs
     longpress_timeout = prefs.getInt("longpress_timeout", 600);
     keyrepeat_enabled = prefs.getBoolean("keyrepeat_enabled", true);
     longpress_interval = prefs.getInt("longpress_interval", 65);
-    lock_double_tap = prefs.getBoolean("lock_double_tap", false);
+    lock_double_tap = prefs.getBoolean("lock_double_tap", true);
     physical_keyboard_behavior = Physical_keyboard_behavior.of_string(prefs.getString("physical_keyboard_behavior", "hide"), Physical_keyboard_behavior.Hide);
     autocapitalisation = prefs.getBoolean("autocapitalisation", true);
     change_method_key_replacement = Change_method_key_replacement.of_string(prefs.getString("change_method_key_replacement", "prev"), Change_method_key_replacement.Prev);

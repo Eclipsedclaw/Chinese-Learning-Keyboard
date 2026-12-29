@@ -1,0 +1,117 @@
+name: Release
+
+# Build the application and put the APK on the "Releases" page of the repository.
+# To start it: "Actions" tab, "Release" on the left, "Run workflow" on the right.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, for example 1.2. Leave empty for the one after the last release"
+        type: string
+      notes:
+        description: "What is new (optional)"
+        type: string
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  Release:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Choose the version
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        last=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" --jq '.[0].tag_name // ""')
+        last=${last#v}
+        if [[ -z "$VERSION" ]]; then
+          if [[ -z "$last" ]]; then
+            VERSION=1.0
+          else
+            VERSION="${last%.*}.$(( ${last##*.} + 1 ))"
+          fi
+        fi
+        if [[ ! "$VERSION" =~ ^[1-9][0-9]?(\.(0|[1-9][0-9]?)){1,2}$ ]]; then
+          echo "::error::'$VERSION' can't be used as a version. Enter one like 1.2 or 1.2.3"
+          exit 1
+        fi
+        if [[ "$VERSION" == "$last" || "$(printf '%s\n' "$last" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]]; then
+          echo "::error::Version $VERSION must be higher than the last release, which is $last"
+          exit 1
+        fi
+        echo "Version $VERSION"
+        echo "VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+
+    - name: Checkout repo
+      uses: actions/checkout@v7
+      with:
+        submodules: true
+
+    - name: Restore the signing key from GitHub Secrets
+      env:
+        KEYSTORE: ${{ secrets.DEBUG_KEYSTORE }}
+      run: |
+        # A release that is signed with an other key can't be installed over the
+        # previous one.
+        if [[ -z "$KEYSTORE" ]]; then
+          echo "::error::The secret DEBUG_KEYSTORE is missing, see 'Making a release' in CONTRIBUTING.md"
+          exit 1
+        fi
+        echo "$KEYSTORE" | gpg -d --batch --pinentry-mode loopback --passphrase "debug0" > "$RUNNER_TEMP/release.keystore"
+
+    - uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v6
+      with:
+        gradle-version: 8.14.4
+
+    - name: Run tests
+      run: gradle test
+
+    - name: Build the APK
+      run: |
+        gradle assembleRelease
+        cp build/outputs/apk/release/*-release.apk "CLK-$VERSION_NAME.apk"
+        apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+        "$apksigner" verify --print-certs "CLK-$VERSION_NAME.apk"
+      env:
+        RELEASE_KEYSTORE: ${{ runner.temp }}/release.keystore
+        RELEASE_KEYSTORE_PASSWORD: debug0
+        RELEASE_KEY_ALIAS: debug
+        RELEASE_KEY_PASSWORD: debug0
+
+    - name: Create the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NOTES: ${{ inputs.notes }}
+      run: |
+        {
+          if [[ -n "$NOTES" ]]; then printf '%s\n\n' "$NOTES"; fi
+          cat <<END
+        ### 安装
+
+        1. 在手机上下载下面的 **CLK-$VERSION_NAME.apk** 并打开，按提示允许安装。
+        2. 打开 **CLK**，点按“启用键盘”，再点按“选择键盘”。
+
+        如果已经安装了以前的版本，直接安装即可，设置和学习过的词语都会保留。
+
+        ### Install
+
+        1. Download **CLK-$VERSION_NAME.apk** below on your phone, open it and allow the installation.
+        2. Open **CLK**, tap "Enable keyboard" then "Select keyboard".
+
+        Install it over an older version to keep your settings and the words it has learned.
+        END
+        } > notes.md
+        gh release create "v$VERSION_NAME" "CLK-$VERSION_NAME.apk" --target "$GITHUB_SHA" --title "CLK $VERSION_NAME" --notes-file notes.md
+        echo "Download: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION_NAME" >> "$GITHUB_STEP_SUMMARY"

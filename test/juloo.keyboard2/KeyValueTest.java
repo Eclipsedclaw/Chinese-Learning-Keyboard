@@ -40,6 +40,19 @@ public class KeyValueTest
   }
 
   @Test
+  public void keyboard_menu()
+  {
+    KeyValue k = KeyValue.getKeyByName("switch_recent");
+    assertEquals(KeyValue.Event.SWITCH_RECENT, k.getEvent());
+    KeyValue menu = KeyValue.getKeyByName("keyboard_menu");
+    assertEquals(KeyValue.Event.KEYBOARD_MENU, menu.getEvent());
+    assertEquals(menu, KeyModifier.modify_long_press(k));
+    assertEquals(menu, KeyModifier.modify_long_press(menu));
+    assertEquals("The key looks the same while it is held",
+        k.getString(), menu.getString());
+  }
+
+  @Test
   public void numpad_script()
   {
     assertEquals(apply_numpad_script("hindu-arabic"), "٠١٢٣٤٥٦٧٨٩");

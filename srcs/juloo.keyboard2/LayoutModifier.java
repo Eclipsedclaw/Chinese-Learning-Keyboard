@@ -31,9 +31,6 @@ public final class LayoutModifier
     // first iteration then automatically added.
     final TreeMap<KeyValue, KeyboardData.PreferredPos> extra_keys = new TreeMap<KeyValue, KeyboardData.PreferredPos>();
     final Set<KeyValue> remove_keys = new HashSet<KeyValue>();
-    // Make sure the config key is accessible to avoid being locked in a custom
-    // layout.
-    extra_keys.put(KeyValue.CONFIG, KeyboardData.PreferredPos.ANYWHERE);
     extra_keys.putAll(globalConfig.extra_keys_param);
     extra_keys.putAll(globalConfig.extra_keys_custom);
     // Number row and numpads are added after the modification pass to allow
@@ -60,6 +57,10 @@ public final class LayoutModifier
     // Add the bottom row before computing the extra keys
     if (kw.bottom_row)
       kw = kw.insert_row(bottom_row, kw.rows.size());
+    // Make sure that the settings are accessible to avoid being locked in a
+    // custom layout. There's an entry in the menu for that.
+    if (!has_menu(kw) && !extra_keys.containsKey(KeyValue.CONFIG))
+      extra_keys.put(KeyValue.CONFIG, KeyboardData.PreferredPos.ANYWHERE);
     // Split the layout in landscape orientation
     if (globalConfig.split_layout)
       kw = LayoutLandscapeModifier.transform_to_landscape(kw);
@@ -95,6 +96,13 @@ public final class LayoutModifier
     if (added_number_row != null)
       kw = kw.insert_row(added_number_row, 0);
     return kw;
+  }
+
+  /** Whether the menu can be opened with one of the keys. */
+  static boolean has_menu(KeyboardData kw)
+  {
+    return kw.getKeys().containsKey(KeyValue.SWITCH_RECENT)
+      || kw.getKeys().containsKey(KeyValue.KEYBOARD_MENU);
   }
 
   /** Handle the numpad layout. The [main_kw] is used to adapt the numpad to

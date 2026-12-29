@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name_release">CLK</string>
-    <string name="app_name_debug">CLK</string>
+    <string name="app_name_debug">CLK (debug)</string>
     <string name="short_description">Android için hafif ve güvenlik odaklı bir sanal klavye uygulaması.</string>
     <string name="store_description">Bu uygulama özünde tuşların kenarlarından kaydırarak daha fazla karakter yazabilmek amacıyla geliştirildi.\n\nBu uygulama aslında Termux kullanıcıları için geliştirildi.\nArtık gündelik kullanım için de uygun.\n\nBu uygulama açık kaynaklıdır. Reklam içermez.</string>
     <string name="pref_portrait">Portre modunda</string>
@@ -153,8 +153,6 @@
     <string name="pref_clipboard_history_duration_5">En fazla 5 dakika</string>
     <string name="pref_clipboard_history_duration_30">En fazla 30 dakika</string>
     <string name="pref_clipboard_history_duration_stop">Uygulama durana kadar</string>
-    <string name="dictionaries_from_internet">İnternetten bir sözlük yükle</string>
-    <string name="dictionaries_download_success">Sözlük yüklendi</string>
     <string name="dictionaries_download_failed">Yükleme başarısız oldu: Lütfen internet erişimine izin verin</string>
     <string name="candidates_status_click_to_install">%s dilinde bir sözlük indirmek için tıklayın</string>
     <string name="dictionary_switcher_title">Dil değiştir</string>

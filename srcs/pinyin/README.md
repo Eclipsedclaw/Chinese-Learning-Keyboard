@@ -56,9 +56,9 @@ The tests in `test/juloo.keyboard2/pinyin` use the generated dictionary.
 ## Japanese translations
 
 They are meant for learning vocabulary while typing and can be turned off in the
-settings (`pinyin_japanese`). The candidates that are visible without scrolling
-are translated, up to five. What was just entered is shown with its reading in
-place of the candidates until the next letter is typed.
+settings (`pinyin_japanese`). The first five candidates are translated. What was
+just entered is shown with its reading in place of the candidates until the next
+letter is typed.
 
 `JapaneseTranslator` looks for a translation in this order:
 

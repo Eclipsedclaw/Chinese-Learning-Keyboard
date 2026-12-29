@@ -11,7 +11,6 @@ import android.view.View;
 import android.widget.ArrayAdapter;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import juloo.keyboard2.*;
 import org.json.JSONException;
@@ -20,8 +19,11 @@ import org.json.JSONObject;
 public class LayoutsPreference extends ListGroupPreference<LayoutsPreference.Layout>
 {
   static final String KEY = "layouts";
-  static final List<Layout> DEFAULT =
-    Collections.singletonList((Layout)new SystemLayout());
+  /** The layouts of a new installation: type Chinese right away and switch to
+      latin letters with a single tap. */
+  static final List<Layout> DEFAULT = Arrays.<Layout>asList(
+      new NamedLayout("latn_pinyin_9key_zh"),
+      new NamedLayout("latn_qwerty_us"));
   static final ListGroupPreference.Serializer<Layout> SERIALIZER =
     new Serializer();
 

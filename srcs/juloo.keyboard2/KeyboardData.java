@@ -406,7 +406,7 @@ public final class KeyboardData
     public final KeyValue[] keys;
     /** Key accessed by the anti-clockwise circle gesture. */
     public final KeyValue anticircle;
-    /** Pack flags for every key values. Flags are: [F_LOC]. */
+    /** Pack flags for every key values. Flags are: [F_LOC], [F_HIDDEN]. */
     private final int keysflags;
     /** Key width in relative unit. */
     public final float width;
@@ -419,7 +419,11 @@ public final class KeyboardData
 
     /** Whether a key was declared with the 'loc' prefix. */
     public static final int F_LOC = 1;
-    public static final int ALL_FLAGS = F_LOC;
+    /** Whether a key was declared with the 'hidden' prefix: it works as usual but
+        its label is not drawn. Flags are shifted by the index of the key, from 0
+        to 8. */
+    public static final int F_HIDDEN = 1 << 9;
+    public static final int ALL_FLAGS = F_LOC | F_HIDDEN;
 
     protected Key(KeyValue[] ks, KeyValue antic, int f, float w, float s, String i, Role role_)
     {
@@ -464,6 +468,12 @@ public final class KeyboardData
       {
         flags |= F_LOC;
         key_val = name_loc;
+      }
+      String name_hidden = stripPrefix(key_val, "hidden ");
+      if (name_hidden != null)
+      {
+        flags |= F_HIDDEN;
+        key_val = name_hidden;
       }
       ks[index] = KeyValue.getKeyByName(key_val);
       return (flags << index);

@@ -28,9 +28,12 @@ public class ExtraKeysPreference
   {
     "alt",
     "meta",
+    "fn",
     "compose",
     "voice_typing",
     "switch_clipboard",
+    "switch_emoji",
+    "config",
     "accent_aigu",
     "accent_grave",
     "accent_double_aigu",
@@ -138,7 +141,6 @@ public class ExtraKeysPreference
     switch (name)
     {
       case "voice_typing":
-      case "change_method":
       case "switch_clipboard":
       case "compose":
       case "tab":
@@ -205,6 +207,8 @@ public class ExtraKeysPreference
       case "ª": id = R.string.key_descr_ª; break;
       case "º": id = R.string.key_descr_º; break;
       case "switch_clipboard": id = R.string.key_descr_clipboard; break;
+      case "switch_emoji": id = R.string.menu_emoji; break;
+      case "config": id = R.string.menu_settings; break;
       case "zwj": id = R.string.key_descr_zwj; break;
       case "zwnj": id = R.string.key_descr_zwnj; break;
       case "nbsp": id = R.string.key_descr_nbsp; break;

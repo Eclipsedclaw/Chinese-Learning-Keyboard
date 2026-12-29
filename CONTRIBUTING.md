@@ -53,7 +53,7 @@ And finally, install the application with:
 ```
 
 The released version of the application won't be removed, both versions will
-be installed at the same time.
+be installed at the same time. The debug version is named "CLK (debug)".
 
 ## Debugging the application: INSTALL_FAILED_UPDATE_INCOMPATIBLE
 
@@ -63,7 +63,7 @@ be installed at the same time.
 FAILURE: Build failed with an exception.
 * What went wrong:
 Execution failed for task ':installDebug'.
-> java.util.concurrent.ExecutionException: com.android.builder.testing.api.DeviceException: com.android.ddmlib.InstallException: INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package juloo.keyboard2.debug signatures do not match newer version; ignoring!
+> java.util.concurrent.ExecutionException: com.android.builder.testing.api.DeviceException: com.android.ddmlib.InstallException: INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package chinese.learning.keyboard.debug signatures do not match newer version; ignoring!
 ```
 
 The application can't be "updated" because the temporary certificate has been
@@ -71,7 +71,7 @@ lost. The solution is to uninstall and install again.
 The application must be enabled again in the settings.
 
 ```sh
-adb uninstall juloo.keyboard2.debug
+adb uninstall chinese.learning.keyboard.debug
 ./gradlew installDebug
 ```
 
@@ -89,6 +89,18 @@ gpg -c --armor --pinentry-mode loopback --passphrase debug0 --yes "debug.keystor
 
 This will create the file `debug.keystore.asc`, paste its content into a new
 Github secret named `DEBUG_KEYSTORE`.
+
+## Making a release
+
+1. The first time, add the secret `DEBUG_KEYSTORE` as described above. The
+   releases are signed with this key. Keep a copy of `debug.keystore` in a safe
+   place: Android refuses to install a new version that is signed with an other
+   key.
+2. On GitHub, open the `Actions` tab, choose `Release` then `Run workflow`. The
+   version can be left empty for the one that follows the last release.
+
+After a few minutes, the APK is on the `Releases` page. The workflow is in
+`.github/workflows/release.yml`.
 
 ## Guidelines
 
