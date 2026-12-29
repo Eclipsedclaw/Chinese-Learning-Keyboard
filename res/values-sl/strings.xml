@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name_release">Nenavadna tipkovnica</string>
-    <string name="app_name_debug">Nenavadna tipkovnica (debug)</string>
+    <string name="app_name_release">CLK</string>
+    <string name="app_name_debug">CLK</string>
     <string name="short_description">Lahka in zasebnostno ozaveščena virtualna tipkovnica za Android.</string>
     <string name="store_description">Glavna značilnost je, da lahko vnesete več znakov tako, da tipke povlečete proti vogalom.\n\nTa aplikacija je bila prvotno zasnovana za programerje, ki uporabljajo Termux.\nZdaj je odlična za vsakodnevno uporabo.\n\nTa aplikacija ne vsebuje oglasov in je odprtokodna.</string>
     <string name="pref_portrait">V pokončnem načinu</string>
@@ -112,7 +112,7 @@
     <string name="launcher_button_imesettings">Omogoči tipkovnico</string>
     <string name="launcher_button_imepicker">Izberi tipkovnico</string>
     <string name="launcher_button_dictionaries">Namesti slovarje</string>
-    <string name="launcher_description">Ta aplikacija je navidezna tipkovnica. Pojdite v sistemske nastavitve s klikom na spodnji gumb in omogočite Nenavadno tipkovnico (Unexpected-Keyboard).</string>
+    <string name="launcher_description">Ta aplikacija je navidezna tipkovnica. Pojdite v sistemske nastavitve s klikom na spodnji gumb in omogočite CLK.</string>
     <string name="launcher_sourcecode">To je svobodna in odprtokodna aplikacija. Izvorno kodo lahko najdete ali napake prijavite na GitHubu.</string>
     <string name="launcher_tryhere">Po omogočanju lahko tipkovnico preizkusite tukaj:</string>
     <string name="launcher_tryhere_hint">Poskusite tukaj</string>

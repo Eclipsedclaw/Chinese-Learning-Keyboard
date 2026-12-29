@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name_release">الكيبورد المفاجئ</string>
-    <string name="app_name_debug">الكيبورد المفاجئ (وضع التصحيح)</string>
+    <string name="app_name_release">CLK</string>
+    <string name="app_name_debug">CLK</string>
     <string name="short_description">لوحة مفاتيح افتراضية خفيفة الوزن ومراعية للخصوصية لنظام Android.</string>
     <string name="store_description">الميزة الرئيسية هي إمكانية كتابة المزيد من الأحرف عن طريق تمرير المفاتيح نحو الزوايا.\n\nصُمم هذا التطبيق في الأصل للمبرمجين الذين يستخدمون Termux.\nوهو الآن مثالي للاستخدام اليومي.\n\nلا يحتوي هذا التطبيق على إعلانات وهو مفتوح المصدر.</string>
     <string name="pref_portrait">في الوضع العمودي</string>
@@ -84,7 +84,7 @@
     <string name="key_action_send">إرسال</string>
     <string name="launcher_button_imesettings">تفعيل لوحة المفاتيح</string>
     <string name="launcher_button_imepicker">تحديد لوحة المفاتيح</string>
-    <string name="launcher_description">هذا التطبيق عبارة عن لوحة مفاتيح افتراضية. انتقل إلى إعدادات النظام بالنقر على الزر أدناه وقم بتمكين Unexpected-Keyboard.</string>
+    <string name="launcher_description">هذا التطبيق عبارة عن لوحة مفاتيح افتراضية. انتقل إلى إعدادات النظام بالنقر على الزر أدناه وقم بتمكين CLK.</string>
     <string name="launcher_sourcecode">هذا تطبيق مجاني ومفتوح المصدر. يمكنك العثور على شفرة المصدر أو الإبلاغ عن الأخطاء على GitHub.</string>
     <string name="launcher_tryhere">بعد التفعيل، يمكنك تجربة لوحة المفاتيح هنا:</string>
     <string name="launcher_tryhere_hint">جرب هنا</string>

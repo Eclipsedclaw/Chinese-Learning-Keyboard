@@ -13,6 +13,8 @@ public class ConfigPrefs
   public boolean space_bar_auto_complete;
   public boolean suggestions_add_space;
   public boolean pinyin_learning;
+  public boolean pinyin_japanese;
+  public boolean pinyin_swipe;
   public float swipe_dist;
   public int circle_sensitivity;
   public float slider_sensitivity;
@@ -61,6 +63,8 @@ public class ConfigPrefs
     space_bar_auto_complete = prefs.getBoolean("space_bar_auto_complete", false);
     suggestions_add_space = prefs.getBoolean("suggestions_add_space", true);
     pinyin_learning = prefs.getBoolean("pinyin_learning", true);
+    pinyin_japanese = prefs.getBoolean("pinyin_japanese", true);
+    pinyin_swipe = prefs.getBoolean("pinyin_swipe", true);
     swipe_dist = float_of_string(prefs.getString("swipe_dist", "15"), 15.0f);
     circle_sensitivity = int_of_string(prefs.getString("circle_sensitivity", "2"), 2);
     slider_sensitivity = float_of_string(prefs.getString("slider_sensitivity", "30"), 30.0f);

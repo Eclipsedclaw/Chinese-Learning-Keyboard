@@ -45,6 +45,7 @@ public final class PinyinCandidatesPanel extends ScrollView
       return;
     animate().cancel();
     setVisibility(View.GONE);
+    _list.stop_holding();
   }
 
   void set_candidates(List<PinyinDecoder.Candidate> candidates, int first)

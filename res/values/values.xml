@@ -11,6 +11,10 @@
   <dimen name="candidates_margin_vertical">8dp</dimen>
   <dimen name="candidates_emoji_width">40dp</dimen>
   <dimen name="candidates_btn_width">25dp</dimen>
+  <dimen name="candidates_corner_radius">8dp</dimen>
+  <!-- The corners at the top of the keyboard. The keys have their own radius,
+       see 'keyBorderRadius'. -->
+  <dimen name="keyboard_corner_radius">12dp</dimen>
   <dimen name="dictionary_download_item_width">40dp</dimen>
   <!-- Will be overwritten automatically by Gradle for the debug build variant -->
   <bool name="debug_logs">false</bool>

@@ -58,6 +58,12 @@ def preferences():
              attrs={ "android:dialogMessage":
                     "@string/pref_pinyin_clear_confirm" },
              title="pref_pinyin_clear_title"),
+      Bool("pinyin_japanese", True, title="pref_pinyin_japanese_title",
+           summary="@string/pref_pinyin_japanese_summary"),
+      Bool("pinyin_swipe", True, title="pref_pinyin_swipe_title",
+           summary="@string/pref_pinyin_swipe_summary"),
+      Custom("juloo.keyboard2.prefs.PinyinSourcesPreference",
+             title="pref_pinyin_sources_title"),
     ]),
 
     Category("pref_category_typing", [

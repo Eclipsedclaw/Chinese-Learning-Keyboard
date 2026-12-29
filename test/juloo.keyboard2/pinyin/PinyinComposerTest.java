@@ -24,12 +24,25 @@ public class PinyinComposerTest
     }
   }
 
-  String choose(String text)
+  PinyinDecoder.Candidate candidate(String text)
   {
     for (PinyinDecoder.Candidate cand : c.candidates())
       if (cand.text.equals(text))
-        return c.choose(cand);
+        return cand;
     throw new AssertionError("No such candidate: " + text);
+  }
+
+  String choose(String text) { return c.choose(candidate(text)); }
+
+  String choose_japanese(String text, String japanese)
+  {
+    return c.choose(candidate(text), PinyinComposer.Form.JAPANESE, japanese);
+  }
+
+  String choose_pinyin(String text)
+  {
+    PinyinDecoder.Candidate cand = candidate(text);
+    return c.choose(cand, PinyinComposer.Form.PINYIN, cand.pinyin());
   }
 
   void choose_syllable(String letters)
@@ -559,5 +572,140 @@ public class PinyinComposerTest
     for (int i = 0; i < 100; i++)
       c.type('a');
     assertEquals(PinyinComposer.MAX_LENGTH, c.raw_text().length());
+  }
+
+  String entered_text()
+  {
+    return PinyinDecoderTest.dict().text(c.entered_words());
+  }
+
+  @Test
+  public void entered_words()
+  {
+    assertEquals(0, c.entered_words().length);
+    type("nihao");
+    assertEquals(0, c.entered_words().length);
+    assertEquals("你好", c.choose_best());
+    assertEquals("你好", entered_text());
+    c.character_deleted(); // It is still what was entered last
+    assertEquals("你好", entered_text());
+    // Until something else is typed, even if it is deleted
+    type("n");
+    assertEquals(0, c.entered_words().length);
+    c.backspace();
+    assertFalse(c.is_composing());
+    assertEquals(0, c.entered_words().length);
+    // In several steps
+    type("nihaoma");
+    assertNull(choose("拟"));
+    assertEquals(0, c.entered_words().length);
+    assertNull(choose("好"));
+    assertEquals("拟好码", choose("码"));
+    assertEquals("拟好码", entered_text());
+    c.reset();
+    assertEquals(0, c.entered_words().length);
+  }
+
+  @Test
+  public void enter_japanese()
+  {
+    type("tushuguan");
+    assertEquals("図書館", choose_japanese("图书馆", "図書館"));
+    assertFalse(c.is_composing());
+    assertEquals("图书馆", entered_text());
+    // Together with something else
+    type("tushuguanxuexi");
+    assertNull(choose_japanese("图书馆", "図書館"));
+    assertEquals("図書館xuexi", c.raw_text());
+    assertEquals("図書館xue xi", c.reading());
+    c.backspace();
+    assertEquals("tushuguanxuexi", c.raw_text());
+    assertNull(choose_japanese("图书馆", "図書館"));
+    assertEquals("図書館学习", choose("学习"));
+    assertEquals("图书馆学习", entered_text());
+  }
+
+  @Test
+  public void enter_pinyin()
+  {
+    type("tsg"); // All the letters are entered
+    assertEquals("tu shu guan", choose_pinyin("图书馆"));
+    assertFalse(c.is_composing());
+    // Syllables stay separated
+    type("nihaoma");
+    assertNull(choose_pinyin("拟"));
+    assertEquals("ni haoma", c.raw_text());
+    assertEquals("ni hao ma", c.reading());
+    assertNull(choose_pinyin("好"));
+    assertEquals("ni hao ma", c.raw_text());
+    assertEquals("ni hao ma", choose_pinyin("码"));
+    // The letter that is not on the keyboard is also a letter
+    type("nver");
+    assertNull(choose_pinyin("女"));
+    assertEquals("nü er", c.raw_text());
+    c.reset();
+    // Together with something else
+    type("nihaoma");
+    assertNull(choose_pinyin("你好"));
+    assertEquals("ni hao吗", choose("吗"));
+    type("nihaoma");
+    assertNull(choose("你好"));
+    assertEquals("你好ma", choose_pinyin("吗"));
+  }
+
+  @Test
+  public void learn_other_forms()
+  {
+    LearnedWords l = learn();
+    // The translation shows which word was meant
+    type("ni");
+    choose_japanese("拟", "偽");
+    assertEquals(1, count(l, "拟", "ni"));
+    assertEquals("拟", first_candidate("ni"));
+    // The word is not before the cursor. Deleting the translation and typing
+    // something else says nothing about it.
+    type("ni");
+    choose_japanese("拟", "偽");
+    c.character_deleted();
+    type("ni");
+    choose("你");
+    assertEquals(2, count(l, "拟", "ni"));
+    assertEquals(1, count(l, "你", "ni"));
+    // This could be any of the words that are read like that
+    type("ni");
+    choose_pinyin("尼");
+    assertEquals(0, count(l, "尼", "ni"));
+    type("nihao");
+    assertNull(choose("拟"));
+    choose_pinyin("好");
+    assertEquals(2, count(l, "拟", "ni"));
+  }
+
+  /** What comes after a translation doesn't continue the words that were
+      translated. */
+  @Test
+  public void text_after_other_forms()
+  {
+    learn();
+    type("zeng");
+    choose("曾");
+    type("jian");
+    choose_japanese("建", "建てる");
+    type("cheng");
+    choose("成");
+    c.text_changed();
+    type("zengjiancheng");
+    for (PinyinDecoder.Candidate cand : c.candidates())
+      assertNotEquals("曾建成", cand.text);
+  }
+
+  /** Letters entered without being converted are not words. */
+  @Test
+  public void entered_letters()
+  {
+    c.set_dictionary(null);
+    type("nihao");
+    assertEquals("nihao", c.choose_best());
+    assertEquals(0, c.entered_words().length);
   }
 }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name_release">Unexpected Keyboard</string>
-    <string name="app_name_debug">Unexpected Keyboard (Debug)</string>
+    <string name="app_name_release">CLK</string>
+    <string name="app_name_debug">CLK</string>
     <string name="short_description">适用于 Android 的轻量级、注重隐私的虚拟键盘。</string>
     <string name="store_description">你可以通过向角落滑动按键，输出更多字符。\n此应用程序最初是为 Termux 的使用者设计的。\n现在非常适合日常使用。\n\n此应用程序不包含广告，是开源的。</string>
     <string name="pref_portrait">在竖屏模式下</string>
@@ -84,7 +84,7 @@
     <string name="key_action_send">发送</string>
     <string name="launcher_button_imesettings">启用键盘</string>
     <string name="launcher_button_imepicker">选择键盘</string>
-    <string name="launcher_description">这是一个虚拟键盘软件。点击按钮进入系统设置，然后启用 Unexpected-Keyboard 即可使用。</string>
+    <string name="launcher_description">这是一个虚拟键盘软件。点击按钮进入系统设置，然后启用 CLK 即可使用。</string>
     <string name="launcher_sourcecode">这是一个免费且开源的软件。你可以在 GitHub 上找到源代码或反馈问题。</string>
     <string name="launcher_tryhere">启用键盘后，可以在这里测试效果：</string>
     <string name="launcher_tryhere_hint">在这里测试</string>
@@ -164,6 +164,11 @@
     <string name="pref_pinyin_learning_summary">优先显示您输入过的词语和短语。数据仅保存在本设备上。不会从密码和无痕浏览中学习。</string>
     <string name="pref_pinyin_clear_title">清除已学习的词语</string>
     <string name="pref_pinyin_clear_confirm">要清除从您的输入中学习到的所有词语和短语吗？此操作无法撤销。</string>
+    <string name="pref_pinyin_japanese_title">显示日语翻译</string>
+    <string name="pref_pinyin_japanese_summary">边打字边学词汇：在最前面的候选词（最多五个）下方显示日语，并显示刚输入内容的日语翻译。带 ≈ 的句子由简单规则翻译，可能有误。无需联网。</string>
+    <string name="pref_pinyin_swipe_title">长按并滑动候选词</string>
+    <string name="pref_pinyin_swipe_summary">长按候选词，然后向下滑动输入日语，或向上滑动输入拼音。将要输入的内容显示在候选词上方。向左右滑动可取消。</string>
+    <string name="pref_pinyin_sources_title">词典来源</string>
     <string name="pinyin_more_candidates">显示更多候选词</string>
     <string name="pref_theme_e_everforestlight">Everforest Light</string>
     <string name="pref_theme_e_cobalt">钴蓝</string>

@@ -29,6 +29,8 @@ import juloo.cdict.Cdict;
 import juloo.keyboard2.dict.Dictionaries;
 import juloo.keyboard2.dict.DictionariesActivity;
 import juloo.keyboard2.dict.DictionarySwitcher;
+import juloo.keyboard2.pinyin.JapaneseDictionary;
+import juloo.keyboard2.pinyin.JapaneseTranslator;
 import juloo.keyboard2.pinyin.LearnedWordsStorage;
 import juloo.keyboard2.pinyin.PinyinCandidatesPanel;
 import juloo.keyboard2.pinyin.PinyinCandidatesView;
@@ -53,6 +55,10 @@ public class Keyboard2 extends InputMethodService
   /** [null] until it is loaded. Loaded only once even if the service is
       restarted. */
   private static PinyinDictionary _pinyin_dictionary = null;
+  /** Shows translations while typing Pinyin. [null] until it is loaded or if
+      this is disabled in the settings. */
+  private static JapaneseTranslator _japanese = null;
+  private boolean _japanese_requested = false;
   private Suggestions _suggestions;
   private KeyEventHandler _keyeventhandler;
   /** If not 'null', the layout to use instead of [_config.current_layout]. */
@@ -280,11 +286,15 @@ public class Keyboard2 extends InputMethodService
     {
       load_pinyin_dictionary();
       refresh_learned_pinyin_words();
-      _pinyin_candidates_view.refresh_config(_config);
+      refresh_japanese();
       refresh_pinyin_candidates();
     }
     else
+    {
       _pinyin_candidates_view.set_panel_open(false);
+      if (!_config.pinyin_japanese)
+        refresh_japanese(); // Not needed anymore
+    }
     _pinyin_candidates_view.setVisibility(enabled ? View.VISIBLE : View.GONE);
     return enabled;
   }
@@ -292,7 +302,7 @@ public class Keyboard2 extends InputMethodService
   private void refresh_pinyin_candidates()
   {
     _pinyin_candidates_view.set_candidates(_pinyin.reading(),
-        _pinyin.candidates());
+        _pinyin.candidates(), _pinyin.entered_words());
     // The label of some keys depend on what is being typed
     _keyboard_layout_view.invalidate();
   }
@@ -301,6 +311,7 @@ public class Keyboard2 extends InputMethodService
   private void pinyin_data_loaded()
   {
     refresh_learned_pinyin_words();
+    refresh_japanese();
     _keyeventhandler.pinyin_data_loaded();
     refresh_pinyin_candidates();
   }
@@ -316,6 +327,45 @@ public class Keyboard2 extends InputMethodService
     _pinyin.set_learned_words(
         _config.pinyin_learning ? _learned_pinyin_words.words() : null,
         _config.editor_config.should_learn);
+  }
+
+  /** Show Japanese translations with the candidates if this is enabled in the
+      settings. The Pinyin dictionary must be loaded first. */
+  private void refresh_japanese()
+  {
+    if (!_config.pinyin_japanese)
+      _japanese = null;
+    else if (_japanese == null && _pinyin_dictionary != null)
+      load_japanese_dictionary();
+    _pinyin_candidates_view.refresh_config(_config, _japanese);
+  }
+
+  /** Load the translations in the background. The candidates are shown without
+      them until then. */
+  private void load_japanese_dictionary()
+  {
+    if (_japanese_requested)
+      return;
+    _japanese_requested = true;
+    final PinyinDictionary dict = _pinyin_dictionary;
+    new Thread(() -> {
+      try
+      {
+        final JapaneseTranslator japanese = new JapaneseTranslator(
+            new JapaneseDictionary(
+              Utils.read_all_bytes(getAssets().open("japanese.dict"))), dict);
+        _handler.post(() -> {
+          _japanese_requested = false;
+          _japanese = japanese;
+          refresh_japanese(); // Might be disabled by now
+          refresh_pinyin_candidates();
+        });
+      }
+      catch (Exception e)
+      {
+        Logs.exn("Failed to load the Japanese dictionary", e);
+      }
+    }).start();
   }
 
   /** Load the Pinyin dictionary in the background the first time it is needed.

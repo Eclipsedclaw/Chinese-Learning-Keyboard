@@ -272,6 +272,20 @@ public final class PinyinDictionary
     return res;
   }
 
+  /** Pinyin of a sequence of words, with a space between the syllables. */
+  String pinyin(int[] words)
+  {
+    StringBuilder b = new StringBuilder();
+    for (int s : syllables(words))
+    {
+      if (b.length() > 0)
+        b.append(' ');
+      // There is no key for this letter
+      b.append(_syllables[s].replace('v', 'ü'));
+    }
+    return b.toString();
+  }
+
   /** Cost of a word on its own. */
   public int cost(int n, int row)
   {

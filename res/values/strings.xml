@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name_release">Unexpected Keyboard</string>
-    <string name="app_name_debug">Unexpected Keyboard (Debug)</string>
+    <string name="app_name_release">CLK</string>
+    <string name="app_name_debug">CLK</string>
     <string name="short_description">Lightweight and privacy-conscious virtual keyboard for Android.</string>
     <string name="store_description">The main feature is that you can type more characters by swiping the keys towards the corners.\n\nThis application was originally designed for programmers using Termux.\nNow perfect for everyday use.\n\nThis application contains no ads and is Open Source.</string>
     <string name="pref_portrait">In portrait mode</string>
@@ -45,6 +45,11 @@
     <string name="pref_pinyin_learning_summary">The words and short phrases that you typed before are shown first. They are stored on this device only. Nothing is learned from passwords and private browsing.</string>
     <string name="pref_pinyin_clear_title">Forget the learned words</string>
     <string name="pref_pinyin_clear_confirm">Forget all the words and phrases learned from what you typed? This can\'t be undone.</string>
+    <string name="pref_pinyin_japanese_title">Show Japanese translations</string>
+    <string name="pref_pinyin_japanese_summary">Learn vocabulary while you type: up to five candidates are translated into Japanese, and so is what you just entered. Lines with ≈ are translated by simple rules and can be wrong. This works offline.</string>
+    <string name="pref_pinyin_swipe_title">Hold and swipe a candidate</string>
+    <string name="pref_pinyin_swipe_summary">Hold a candidate, then swipe down to enter it in Japanese or up to enter its Pinyin. What will be entered is shown above the candidates. Swipe sideways to cancel.</string>
+    <string name="pref_pinyin_sources_title">Sources of the dictionaries</string>
     <string name="pref_category_typing">Typing</string>
     <string name="pref_swipe_dist_title">Swiping distance</string>
     <string name="pref_swipe_dist_summary">Distance of characters in the corners of the keys (%s)</string>
@@ -120,7 +125,7 @@
     <string name="launcher_button_imesettings">Enable keyboard</string>
     <string name="launcher_button_imepicker">Select keyboard</string>
     <string name="launcher_button_dictionaries">Install dictionaries</string>
-    <string name="launcher_description">This application is a virtual keyboard. Go to the system settings by clicking on the button below and enable Unexpected-Keyboard.</string>
+    <string name="launcher_description">This application is a virtual keyboard. Go to the system settings by clicking on the button below and enable CLK.</string>
     <string name="launcher_sourcecode">This is a free and open source application. You can find the source code or report bugs on GitHub.</string>
     <string name="launcher_tryhere">After enabling, you can try the keyboard here:</string>
     <string name="launcher_tryhere_hint">Try here</string>

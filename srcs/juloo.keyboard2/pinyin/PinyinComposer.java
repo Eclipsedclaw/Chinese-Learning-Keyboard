@@ -15,6 +15,17 @@ public final class PinyinComposer
   /** Avoid slowing down as the input gets longer. That's around 20 Chinese
       characters. */
   static final int MAX_LENGTH = 64;
+  static final int[] NO_WORDS = new int[0];
+
+  /** What can be entered when a candidate is chosen. */
+  public static enum Form
+  {
+    CHINESE,
+    /** A translation of the candidate. */
+    JAPANESE,
+    /** How the candidate is read. */
+    PINYIN
+  }
 
   /** Might be [null] until the dictionary is loaded. */
   PinyinDictionary _dict = null;
@@ -35,6 +46,8 @@ public final class PinyinComposer
   PinyinDecoder.Result _result = null;
   /** What was entered so far, before what is being typed. */
   final TypedText _typed = new TypedText();
+  /** See [entered_words]. */
+  int[] _entered = NO_WORDS;
 
   public void set_dictionary(PinyinDictionary dict)
   {
@@ -78,6 +91,7 @@ public final class PinyinComposer
   {
     if (_input.length() >= MAX_LENGTH)
       return;
+    _entered = NO_WORDS;
     _input.append(c);
     changed(null);
   }
@@ -122,19 +136,29 @@ public final class PinyinComposer
       so far and the input separated into syllables. */
   public String reading()
   {
-    return chosen_text() + result().reading;
+    return chosen_text(result().reading);
   }
 
   /** The choices made so far followed by the letters not converted yet. */
   public String raw_text()
   {
-    return chosen_text() + result().letters;
+    return chosen_text(result().letters);
   }
+
+  /** The words that were just entered. Empty after something else is typed. */
+  public int[] entered_words() { return _entered; }
 
   /** Choose a candidate. Returns the text to commit if the entire input is
       converted. Returns [null] if there's more to convert. [c] must come from
       the last call to [candidates()]. */
   public String choose(PinyinDecoder.Candidate c)
+  {
+    return choose(c, Form.CHINESE, c.text);
+  }
+
+  /** Like [choose(c)] but enter [text] in place of the candidate. [form] is what
+      [text] is. */
+  public String choose(PinyinDecoder.Candidate c, Form form, String text)
   {
     State before = new State();
     boolean is_first = c == candidates().get(0) && _syllables.size() == 0;
@@ -142,7 +166,7 @@ public final class PinyinComposer
     while (syllables < _syllables.size()
         && syllables_end(syllables + 1) <= c.length)
       syllables++;
-    _choices.add(new Choice(c, before, syllables, is_first));
+    _choices.add(new Choice(c, form, text, before, syllables, is_first));
     _input.delete(0, c.length);
     _syllables.subList(0, syllables).clear();
     changed(before);
@@ -174,6 +198,7 @@ public final class PinyinComposer
 
   public void reset()
   {
+    _entered = NO_WORDS;
     clear();
     text_changed();
   }
@@ -190,15 +215,25 @@ public final class PinyinComposer
   /** The entire input is converted. Returns the text to commit. */
   String enter_choices()
   {
-    String text = chosen_text();
+    String text = chosen_text("");
     List<int[]> words = new ArrayList<int[]>();
     boolean all_first = true;
+    boolean is_chinese = true;
+    boolean has_pinyin = false;
     for (Choice c : _choices)
     {
       words.add(c.candidate.words);
       all_first = all_first && c.is_first;
+      is_chinese = is_chinese && c.form == Form.CHINESE;
+      has_pinyin = has_pinyin || c.form == Form.PINYIN;
     }
-    _typed.enter(words, !all_first);
+    // Many words are read the same way, this doesn't say which one is meant
+    if (!has_pinyin)
+      _typed.enter(words, !all_first);
+    // The words are not what is before the cursor
+    if (!is_chinese)
+      _typed.clear();
+    _entered = TypedText.concat(words);
     clear();
     return text;
   }
@@ -228,12 +263,28 @@ public final class PinyinComposer
     _result = null;
   }
 
-  String chosen_text()
+  /** The choices made so far followed by [rest]. */
+  String chosen_text(String rest)
   {
     StringBuilder b = new StringBuilder();
     for (Choice c : _choices)
-      b.append(c.candidate.text);
+      append(b, c.text);
+    append(b, rest);
     return b.toString();
+  }
+
+  /** Letters are separated from the letters that come before. */
+  static void append(StringBuilder b, String text)
+  {
+    if (b.length() > 0 && is_latin(b.charAt(b.length() - 1))
+        && text.length() > 0 && is_latin(text.charAt(0)))
+      b.append(' ');
+    b.append(text);
+  }
+
+  static boolean is_latin(char c)
+  {
+    return Character.isLetter(c) && c <= 'ü';
   }
 
   /** Position in [_input] of the end of the [n] first syllables. Separators
@@ -306,15 +357,21 @@ public final class PinyinComposer
   final class Choice
   {
     final PinyinDecoder.Candidate candidate;
+    final Form form;
+    /** What is entered. */
+    final String text;
     final State before;
     /** Number of syllables from [before] that were replaced. */
     final int syllables;
     /** Whether that's what would have been chosen automatically. */
     final boolean is_first;
 
-    Choice(PinyinDecoder.Candidate c, State b, int s, boolean f)
+    Choice(PinyinDecoder.Candidate c, Form form_, String text_, State b, int s,
+        boolean f)
     {
       candidate = c;
+      form = form_;
+      text = text_;
       before = b;
       syllables = s;
       is_first = f;

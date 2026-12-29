@@ -1,0 +1,141 @@
+package juloo.keyboard2.pinyin;
+
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class JapaneseDictionaryTest
+{
+  static final Charset UTF_8 = Charset.forName("UTF-8");
+
+  static byte[] _data = null;
+
+  /** The file that is in the app. */
+  static byte[] data()
+  {
+    try
+    {
+      if (_data == null)
+        _data = Files.readAllBytes(Paths.get("assets/japanese.dict"));
+      return _data;
+    }
+    catch (IOException e) { throw new RuntimeException(e); }
+  }
+
+  /** Make a dictionary from lines that are not sorted. */
+  static JapaneseDictionary make(String... lines)
+  {
+    // This is the same order as UTF-8 for characters of the first plane
+    Arrays.sort(lines);
+    StringBuilder b = new StringBuilder();
+    for (String l : lines)
+      b.append(l).append('\n');
+    return new JapaneseDictionary(b.toString().getBytes(UTF_8));
+  }
+
+  static void check(JapaneseDictionary d, String chinese, String writing,
+      String reading, boolean same_writing, char kind)
+  {
+    JapaneseDictionary.Word w = d.find(chinese);
+    assertNotNull(chinese, w);
+    assertEquals(chinese, w.chinese);
+    assertEquals(writing, w.writing);
+    assertEquals(reading, w.reading);
+    assertEquals(chinese, same_writing, w.same_writing);
+    assertEquals(chinese, kind, w.kind);
+    assertTrue(d.contains(chinese));
+  }
+
+  @Test
+  public void columns()
+  {
+    JapaneseDictionary d = make(
+        "苹果\t\tりんご\tn",
+        "吃\t食べる\tたべる\t1",
+        "图书馆\t=図書館\tとしょかん\tn",
+        "图书馆员\t司書\tししょ",
+        "图\t図\tず\tn",
+        "对牛弹琴\t\t");
+    assertEquals(6, d.size());
+    check(d, "苹果", "りんご", "りんご", false, 'n');
+    check(d, "吃", "食べる", "たべる", false, '1');
+    check(d, "图书馆", "図書館", "としょかん", true, 'n');
+    check(d, "图", "図", "ず", false, 'n');
+    check(d, "图书馆员", "司書", "ししょ", false, ' ');
+    // Known but without translation
+    assertNull(d.find("对牛弹琴"));
+    assertTrue(d.contains("对牛弹琴"));
+  }
+
+  @Test
+  public void missing()
+  {
+    JapaneseDictionary d = make("图书馆\t=図書館\tとしょかん\tn");
+    for (String s : new String[]{ "图", "图书", "图书馆员", "苹果", "一", "龥",
+      "a", "", "𠮷" })
+    {
+      assertNull(s, d.find(s));
+      assertFalse(s, d.contains(s));
+    }
+    assertNull(new JapaneseDictionary(new byte[0]).find("图"));
+  }
+
+  /** A line that is not finished would be mixed with the next one. */
+  @Test
+  public void malformed()
+  {
+    for (String l : new String[]{ "苹果", "苹果\tりんご", "苹果\t\tりんご\tn\t",
+      "" })
+    {
+      try
+      {
+        make("一\t\tいち", l, "龥\t\tやく");
+        fail(l);
+      }
+      catch (IllegalArgumentException e) {}
+    }
+  }
+
+  /** Every line of the file must be found, which requires that they are sorted. */
+  @Test
+  public void file()
+  {
+    JapaneseDictionary d = new JapaneseDictionary(data());
+    String[] lines = new String(data(), UTF_8).split("\n");
+    assertEquals(lines.length, d.size());
+    int translated = 0;
+    for (String l : lines)
+    {
+      String[] columns = l.split("\t", -1);
+      assertTrue(l, columns.length == 3 || columns.length == 4);
+      assertTrue(l, columns[0].length() > 0);
+      assertTrue(l, d.contains(columns[0]));
+      if (columns.length == 4)
+        assertTrue(l, columns[3].length() == 1
+            && "15skzyialnp".contains(columns[3]));
+      if (columns[2].length() == 0)
+      {
+        assertNull(l, d.find(columns[0]));
+        continue;
+      }
+      translated++;
+      assertEquals(l, columns[2], d.find(columns[0]).reading);
+      // The reading is written without kanji
+      assertFalse(l, columns[2].matches(".*[\\u4e00-\\u9fff].*"));
+    }
+    assertTrue("" + translated, translated > 15000);
+  }
+
+  @Test
+  public void words()
+  {
+    JapaneseDictionary d = new JapaneseDictionary(data());
+    check(d, "图书馆", "図書館", "としょかん", true, 'l');
+    check(d, "苹果", "りんご", "りんご", false, 'n');
+    check(d, "吃", "食べる", "たべる", false, '1');
+  }
+}

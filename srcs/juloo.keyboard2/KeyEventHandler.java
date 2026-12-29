@@ -221,19 +221,23 @@ public final class KeyEventHandler
     if (p == _pinyin)
       return;
     finish_composition();
+    // What will be typed in the meantime is not known
+    if (_pinyin != null)
+      _pinyin.reset();
     _pinyin = p;
   }
 
   @Override
-  public void pinyin_candidate_selected(PinyinDecoder.Candidate c)
+  public void pinyin_candidate_selected(PinyinDecoder.Candidate c,
+      PinyinComposer.Form form, String text)
   {
     if (!is_composing())
       return;
-    String text = _pinyin.choose(c);
-    if (text == null)
+    String all = _pinyin.choose(c, form, text);
+    if (all == null)
       composition_changed();
     else
-      commit_composition(text);
+      commit_composition(all);
   }
 
   /** Whether there's some Pinyin waiting to be converted. It is shown in the

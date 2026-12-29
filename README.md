@@ -1,4 +1,28 @@
-# Unexpected Keyboard [<img src="https://hosted.weblate.org/widget/unexpected-keyboard/svg-badge.svg" alt="État de la traduction" />](https://hosted.weblate.org/engage/unexpected-keyboard/)
+# Chinese Learning Keyboard (CLK)
+
+A virtual keyboard for Android to type Chinese with Pinyin and to review
+Japanese vocabulary at the same time.
+
+- Pinyin input for simplified Chinese, with all of the letters or with the 9
+  keys of a phone (九键拼音). The words and phrases that you type are proposed
+  first the next time.
+- Japanese translations under the first candidates and for what was just entered,
+  for single words and for short sentences. Those that start with `≈` were
+  translated with simple rules and are sometimes wrong.
+- Hold a candidate, then swipe down to enter it in Japanese or up to enter its
+  Pinyin.
+- Everything is done on the phone. The application is not allowed to access the
+  Internet.
+
+How this works and where the dictionaries come from is described in
+[srcs/pinyin/README.md](srcs/pinyin/README.md).
+
+This is a modified version of
+[Unexpected Keyboard](https://github.com/Julow/Unexpected-Keyboard) and has the
+same [license](LICENSE). The rest of this page is about the original
+application: the store links lead to it, not to this version.
+
+## Unexpected Keyboard [<img src="https://hosted.weblate.org/widget/unexpected-keyboard/svg-badge.svg" alt="État de la traduction" />](https://hosted.weblate.org/engage/unexpected-keyboard/)
 
 ---
 

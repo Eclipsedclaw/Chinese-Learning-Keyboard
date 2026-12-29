@@ -75,12 +75,24 @@ public final class PinyinDecoder
     /** IDs of the words that make up [text]. [NO_WORD] stands for something
         that is not a word. */
     public final int[] words;
+    final PinyinDictionary _dict;
 
-    Candidate(String text_, int length_, int[] words_)
+    Candidate(String text_, int length_, int[] words_, PinyinDictionary dict)
     {
       text = text_;
       length = length_;
       words = words_;
+      _dict = dict;
+    }
+
+    /** Its entire Pinyin, even if only some of the letters were typed. [null] if
+        it contains something that is not a word. */
+    public String pinyin()
+    {
+      for (int w : words)
+        if (w == PinyinDictionary.NO_WORD)
+          return null;
+      return _dict.pinyin(words);
     }
 
     @Override
@@ -574,7 +586,7 @@ public final class PinyinDecoder
         b.append(_dict.word(w));
       String text = b.toString();
       if (seen.add(text))
-        dst.add(new Candidate(text, end, words));
+        dst.add(new Candidate(text, end, words, _dict));
     }
 
     /** Find where each syllable of a word ends in the input. [ends] is filled
@@ -743,7 +755,7 @@ public final class PinyinDecoder
           text.insert(0, (s.word != PinyinDictionary.NO_WORD) ?
               _dict.word(s.word) : s.literal());
         }
-        return new Candidate(text.toString(), end, words);
+        return new Candidate(text.toString(), end, words, _dict);
       }
 
       /** The letter that is not converted. */

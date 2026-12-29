@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name_release">Unexpected Keyboard</string>
-    <string name="app_name_debug">Unexpected Keyboard (Debug)</string>
+    <string name="app_name_release">CLK</string>
+    <string name="app_name_debug">CLK</string>
     <string name="short_description">為Android打造的輕量、注重隱私的虛擬鍵盤。</string>
     <string name="store_description">你能透過往按鍵角落滑動來輸入更多字元。\n\n該軟體原先被設計給Termux使用者使用。\n現在已完善並可日用。\n\n此應用程式無任何廣告並且是開源的。</string>
     <string name="pref_portrait">直向螢幕模式</string>
@@ -43,6 +43,11 @@
     <string name="pref_pinyin_learning_summary">優先顯示您輸入過的字詞和片語。資料僅儲存在此裝置上。不會從密碼和無痕瀏覽中學習。</string>
     <string name="pref_pinyin_clear_title">清除已學習的字詞</string>
     <string name="pref_pinyin_clear_confirm">要清除從您的輸入中學習到的所有字詞和片語嗎？此動作無法復原。</string>
+    <string name="pref_pinyin_japanese_title">顯示日文翻譯</string>
+    <string name="pref_pinyin_japanese_summary">邊打字邊學詞彙：在最前面的候選字詞（最多五個）下方顯示日文，並顯示剛輸入內容的日文翻譯。帶有 ≈ 的句子由簡單規則翻譯，可能有誤。無須網路連線。</string>
+    <string name="pref_pinyin_swipe_title">長按並滑動候選字詞</string>
+    <string name="pref_pinyin_swipe_summary">長按候選字詞，然後向下滑動輸入日文，或向上滑動輸入拼音。將要輸入的內容會顯示在候選字詞上方。向左右滑動即可取消。</string>
+    <string name="pref_pinyin_sources_title">詞典來源</string>
     <string name="pref_category_typing">輸入</string>
     <string name="pref_swipe_dist_title">滑動距離</string>
     <string name="pref_swipe_dist_summary">按鍵角落字元間距 (%s)</string>
@@ -116,7 +121,7 @@
     <string name="launcher_button_imesettings">啟用鍵盤</string>
     <string name="launcher_button_imepicker">選擇鍵盤</string>
     <string name="launcher_button_dictionaries">下載字典</string>
-    <string name="launcher_description">此應用程式是一個虛擬鍵盤。透過下面的按鈕前往系統設定啟用Unexpected-Keyboard。</string>
+    <string name="launcher_description">此應用程式是一個虛擬鍵盤。透過下面的按鈕前往系統設定啟用CLK。</string>
     <string name="launcher_sourcecode">這是一個免費且開源的應用程式。你可以在GitHub上找到原始碼，或是回報錯誤。</string>
     <string name="launcher_tryhere">啟用鍵盤後，你可以在這裡測試鍵盤：</string>
     <string name="launcher_tryhere_hint">試試看</string>

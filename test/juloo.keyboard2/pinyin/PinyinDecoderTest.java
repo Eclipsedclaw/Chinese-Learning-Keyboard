@@ -220,6 +220,32 @@ public class PinyinDecoderTest
     assertEquals(PinyinDictionary.NO_WORD, d.find_word("", new String[]{}));
   }
 
+  static String pinyin(String input, String text)
+  {
+    for (PinyinDecoder.Candidate c : decode(input).candidates)
+      if (c.text.equals(text))
+        return c.pinyin();
+    throw new AssertionError("No such candidate: " + text);
+  }
+
+  @Test
+  public void pinyin_of_candidates()
+  {
+    assertEquals("tu shu guan", pinyin("tushuguan", "图书馆"));
+    assertEquals("tu shu", pinyin("tushuguan", "图书"));
+    assertEquals("wo xiang qu tu shu guan",
+        pinyin("woxiangqutushuguan", "我想去图书馆"));
+    // Even if it is not what was typed
+    assertEquals("zhong guo", pinyin("zg", "中国"));
+    assertEquals("zhong guo", pinyin("94664486", "中国"));
+    assertEquals("xi an", pinyin("xi'an", "西安"));
+    // This letter is typed with 'v'
+    assertEquals("nü er", pinyin("nver", "女儿"));
+    assertEquals("lüe", pinyin("lue", "略"));
+    // Not entirely converted
+    assertNull(decode("nihaovv").candidates.get(0).pinyin());
+  }
+
   @Test
   public void invalid_dictionary()
   {
