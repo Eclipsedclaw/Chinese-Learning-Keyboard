@@ -163,6 +163,8 @@
     <string name="pref_pinyin_learning_summary">优先显示您输入过的词语和短语。数据仅保存在本设备上。不会从密码和无痕浏览中学习。</string>
     <string name="pref_pinyin_clear_title">清除已学习的词语</string>
     <string name="pref_pinyin_clear_confirm">要清除从您的输入中学习到的所有词语和短语吗？此操作无法撤销。</string>
+    <string name="pref_pinyin_english_title">九键拼音显示英文单词</string>
+    <string name="pref_pinyin_english_summary">从第三个按键起，按键相同的英文单词会列在最前面的几个中文候选词之后。您用其他布局输入的英文单词也会被学习。</string>
     <string name="pref_pinyin_japanese_title">显示日语翻译</string>
     <string name="pref_pinyin_japanese_summary">边打字边学词汇：在最前面的候选词（最多五个）下方显示日语，并显示刚输入内容的日语翻译。带 ≈ 的句子由简单规则翻译，可能有误。无需联网。</string>
     <string name="pref_pinyin_swipe_title">长按并滑动候选词</string>

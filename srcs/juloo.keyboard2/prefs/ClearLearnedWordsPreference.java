@@ -17,7 +17,9 @@ public class ClearLearnedWordsPreference extends DialogPreference
   @Override
   protected void onDialogClosed(boolean positiveResult)
   {
-    if (positiveResult)
-      LearnedWordsStorage.instance(getContext()).clear();
+    if (!positiveResult)
+      return;
+    LearnedWordsStorage.pinyin(getContext()).clear();
+    LearnedWordsStorage.english(getContext()).clear();
   }
 }

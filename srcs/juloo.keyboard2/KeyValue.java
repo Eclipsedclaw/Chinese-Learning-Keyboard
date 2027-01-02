@@ -566,9 +566,7 @@ public final class KeyValue implements Comparable<KeyValue>
   public static final KeyValue VOICE_TYPING_CHOOSER = eventKey(0xE015, Event.SWITCH_VOICE_TYPING_CHOOSER, FLAG_SMALLER_FONT);
   public static final KeyValue COMPOSE_CANCEL = placeholderKey(0xE01A, Placeholder.COMPOSE_CANCEL, FLAG_SECONDARY);
   public static final KeyValue CTRL = modifierKey("Ctrl", Modifier.CTRL, 0);
-  /** Takes the place of [CTRL] while Pinyin is being typed. It becomes
-      [PINYIN_CLEAR] after it is held, which deletes what is being typed. */
-  public static final KeyValue PINYIN_HOLD_TO_CLEAR = new KeyValue(Stateful.Pinyin_hold_to_clear, Kind.Stateful, 0, FLAG_SMALLER_FONT | FLAG_SPECIAL | FLAG_SECONDARY);
+  /** Takes the place of [CTRL] while Pinyin is being typed and deletes it. */
   public static final KeyValue PINYIN_CLEAR = editingKey("一键清除", Editing.PINYIN_CLEAR, FLAG_SMALLER_FONT | FLAG_SPECIAL);
 
   public static KeyValue getSpecialKeyByName(String name)
@@ -983,8 +981,6 @@ public final class KeyValue implements Comparable<KeyValue>
     Complete_second,
     Complete_third,
     Complete_emoji,
-    // Tells that holding this key deletes what is being typed
-    Pinyin_hold_to_clear,
     // Choose how a syllable is read
     Pinyin_choice_1,
     Pinyin_choice_2,

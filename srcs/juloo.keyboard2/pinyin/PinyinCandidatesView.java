@@ -37,7 +37,7 @@ import juloo.keyboard2.VibratorCompat;
     [JapaneseCardView] takes the place of the candidates after something is
     entered. */
 public final class PinyinCandidatesView extends LinearLayout
-  implements CandidatesListView.Listener
+  implements CandidatesListView.Listener, JapaneseCardView.Listener
 {
   /** Size of elements relative to the height of the view. */
   static final float READING_HEIGHT = 0.3f;
@@ -116,6 +116,7 @@ public final class PinyinCandidatesView extends LinearLayout
     addView(_panel_button, new LayoutParams(0,
           ViewGroup.LayoutParams.MATCH_PARENT));
     _card = new JapaneseCardView(context, attrs);
+    _card._listener = this;
     _card.setVisibility(View.GONE);
     addView(_card, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT,
           1));
@@ -166,17 +167,19 @@ public final class PinyinCandidatesView extends LinearLayout
         * (_panel.is_open() ? LARGE_READING_TEXT_SIZE : READING_TEXT_SIZE));
   }
 
-  /** [entered] are the words that were just entered, see
-      [PinyinComposer.entered_words()]. */
+  /** [entered] is what was just entered or [null], see
+      [PinyinComposer.entered()]. */
   public void set_candidates(String reading,
-      List<PinyinDecoder.Candidate> candidates, int[] entered)
+      List<PinyinDecoder.Candidate> candidates,
+      PinyinDecoder.Candidate entered)
   {
     _typed = reading;
     show_typed();
     _candidates = candidates;
     _strip.set_candidates(candidates);
     scroll_to_start();
-    List<JapaneseTranslator.Part> translation = (_translator == null) ?
+    List<JapaneseTranslator.Part> translation =
+      (_translator == null || entered == null) ?
       Collections.<JapaneseTranslator.Part>emptyList()
       : _translator.translate(entered);
     boolean show_card = translation.size() > 0;
@@ -220,6 +223,13 @@ public final class PinyinCandidatesView extends LinearLayout
     String text = text(c, form);
     if (text != null && _callback != null)
       _callback.pinyin_candidate_selected(c, form, text);
+  }
+
+  @Override
+  public void translation_selected(JapaneseTranslator.Part p)
+  {
+    if (_callback != null)
+      _callback.pinyin_translation_selected(p.word.writing);
   }
 
   /** Show what each direction enters, then only what was chosen. This is above
@@ -337,5 +347,7 @@ public final class PinyinCandidatesView extends LinearLayout
         [form] is what it is. */
     public void pinyin_candidate_selected(PinyinDecoder.Candidate c,
         PinyinComposer.Form form, String text);
+    /** [text] is the translation of what was just entered. */
+    public void pinyin_translation_selected(String text);
   }
 }

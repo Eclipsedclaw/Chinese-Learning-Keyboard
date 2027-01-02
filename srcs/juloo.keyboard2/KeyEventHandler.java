@@ -11,6 +11,7 @@ import android.view.inputmethod.InputConnection;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import juloo.keyboard2.pinyin.EnglishWords;
 import juloo.keyboard2.pinyin.PinyinCandidatesView;
 import juloo.keyboard2.pinyin.PinyinComposer;
 import juloo.keyboard2.pinyin.PinyinDecoder;
@@ -48,6 +49,14 @@ public final class KeyEventHandler
   /** Position of the cursor after the last text entered with [_pinyin]. [-1]
       until the editor tells it. */
   int _pinyin_cursor = -1;
+  /** Whether there was a letter before the cursor when [_pinyin] started to
+      compose. */
+  boolean _composing_after_letter = false;
+  /** Learns the words that are typed without [_pinyin]. [null] if nothing should
+      be learned. */
+  EnglishWords _english = null;
+  /** Letters typed since the last word was completed. */
+  final StringBuilder _letters = new StringBuilder();
 
   public KeyEventHandler(Config conf, IReceiver recv, Suggestions sg)
   {
@@ -65,6 +74,8 @@ public final class KeyEventHandler
   public void started()
   {
     finish_composition();
+    if (_config.editor_config.initial_sel_start <= 0) // See [selection_updated]
+      word_completed();
     InputConnection ic = _recv.getCurrentInputConnection();
     _autocap.started(_config, ic);
     _typedword.started(_config, ic);
@@ -98,6 +109,9 @@ public final class KeyEventHandler
         _pinyin.text_changed();
       _pinyin_cursor = newSelStart;
     }
+    // The text was sent by the application
+    if (newSelStart == 0 && newSelEnd == 0)
+      word_completed();
     _autocap.selection_updated(oldSelStart, newSelStart);
     _typedword.selection_updated(oldSelStart, newSelStart, newSelEnd);
   }
@@ -131,15 +145,6 @@ public final class KeyEventHandler
         if (isSwipe && key.getEvent() == KeyValue.Event.KEYBOARD_MENU)
           _recv.handle_event_key(key.getEvent());
         break;
-      case Editing:
-        // Don't wait for the next key_up to show that the key was held for long
-        // enough. An other finger might be typing again by then.
-        if (key.getEditing() == KeyValue.Editing.PINYIN_CLEAR && is_composing())
-        {
-          _pinyin.clear();
-          composition_changed();
-        }
-        break;
       case Slider:
         // Don't wait for the next key_up and move the cursor right away. This
         // is called after the trigger distance have been travelled.
@@ -170,10 +175,24 @@ public final class KeyEventHandler
       return;
     switch (key.getKind())
     {
-      case Char: send_text(String.valueOf(key.getChar())); break;
-      case String: send_text(key.getString()); break;
-      case Event: _recv.handle_event_key(key.getEvent()); break;
-      case Keyevent: send_key_down_up(key.getKeyevent()); break;
+      case Char:
+        letter_typed(key.getChar());
+        send_text(String.valueOf(key.getChar()));
+        break;
+      case String:
+        word_completed();
+        send_text(key.getString());
+        break;
+      case Event:
+        if (key.getEvent() == KeyValue.Event.ACTION)
+          word_completed();
+        _recv.handle_event_key(key.getEvent());
+        break;
+      case Keyevent:
+        if (key.getKeyevent() == KeyEvent.KEYCODE_ENTER)
+          word_completed();
+        send_key_down_up(key.getKeyevent());
+        break;
       case Modifier: break;
       case Editing: handle_editing_key(key.getEditing()); break;
       case Compose_pending: _recv.set_compose_pending(true); break;
@@ -199,6 +218,7 @@ public final class KeyEventHandler
 
   public void suggestion_entered(String text, boolean add_space_after)
   {
+    learn_word(text);
     if (add_space_after)
       text = text + " ";
     String old = _typedword.get();
@@ -238,6 +258,7 @@ public final class KeyEventHandler
     if (p == _pinyin)
       return;
     finish_composition();
+    word_completed();
     // What will be typed in the meantime is not known
     if (_pinyin != null)
       _pinyin.reset();
@@ -257,6 +278,19 @@ public final class KeyEventHandler
       commit_composition(all);
   }
 
+  /** The translation is entered after what it translates, which is not changed. It
+      stays visible, several of its words can be entered. */
+  @Override
+  public void pinyin_translation_selected(String text)
+  {
+    if (_pinyin == null)
+      return;
+    finish_composition();
+    _pinyin.text_changed(); // What is before the cursor is not Chinese anymore
+    _pinyin_cursor = -1;
+    send_text(text);
+  }
+
   @Override
   public void pinyin_reading_selected(PinyinDecoder.Choice c)
   {
@@ -264,6 +298,44 @@ public final class KeyEventHandler
       return;
     _pinyin.choose_syllable(c);
     composition_changed();
+  }
+
+  /** Learn the English words that are typed on any layout. They are proposed when
+      typing on the keys of a phone. [null] to not learn anything. */
+  public void set_english(EnglishWords e)
+  {
+    if (e == _english)
+      return;
+    _english = e;
+    _letters.setLength(0);
+  }
+
+  /** A key types a letter or a symbol. Must be called before it is entered. */
+  void letter_typed(char c)
+  {
+    if (!CurrentlyTypedWord.is_word_char(c))
+      word_completed();
+    else if (_english != null)
+      _letters.append(c);
+  }
+
+  /** What comes next is an other word. Learn the word before the cursor if every
+      letter in it was typed by the user. */
+  public void word_completed()
+  {
+    if (_letters.length() == 0)
+      return;
+    String word = _letters.toString();
+    _letters.setLength(0);
+    if (word.equals(_typedword.get()) && _typedword.cursor_relative() == 0)
+      learn_word(word);
+  }
+
+  void learn_word(String word)
+  {
+    _letters.setLength(0);
+    if (_english != null)
+      _english.learn(word, false, 1);
   }
 
   /** Whether there's some Pinyin waiting to be converted. It is shown in the
@@ -281,29 +353,29 @@ public final class KeyEventHandler
       KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON | KeyEvent.META_META_ON;
     if (_pinyin == null)
       return false;
-    if (key.equals(KeyValue.PINYIN_HOLD_TO_CLEAR))
+    if (key.equals(KeyValue.PINYIN_CLEAR))
     {
-      _recv.pinyin_clear_not_held();
+      if (is_composing()) // Might be tapped again
+      {
+        _pinyin.clear();
+        composition_changed();
+      }
       return true;
     }
-    if (key.equals(KeyValue.PINYIN_CLEAR))
-      return true; // See [key_down]
     switch (key.getKind())
     {
       case Char:
         if ((_meta_state & system_mods) != 0
             || !_pinyin.accepts(key.getChar()))
           break;
-        _pinyin.type(key.getChar());
-        composition_changed();
+        type_pinyin(key.getChar());
         return true;
       case Pinyin:
         // There's nothing to separate at the beginning
         if (!_pinyin.is_composing()
             && key.getPinyin() == PinyinDecoder.SEPARATOR)
           return true;
-        _pinyin.type(key.getPinyin());
-        composition_changed();
+        type_pinyin(key.getPinyin());
         return true;
     }
     if (!_pinyin.is_composing())
@@ -335,6 +407,7 @@ public final class KeyEventHandler
       case Keyevent:
         if (key.getKeyevent() == KeyEvent.KEYCODE_ENTER)
         {
+          _pinyin.letters_entered();
           finish_composition();
           return true;
         }
@@ -342,6 +415,7 @@ public final class KeyEventHandler
       case Event:
         if (key.getEvent() == KeyValue.Event.ACTION)
         {
+          _pinyin.letters_entered();
           finish_composition();
           return true;
         }
@@ -421,6 +495,35 @@ public final class KeyEventHandler
       composition_changed();
   }
 
+  void type_pinyin(char c)
+  {
+    if (!_pinyin.is_composing())
+    {
+      String word = _typedword.get();
+      int cursor = word.length() + _typedword.cursor_relative();
+      _composing_after_letter = cursor > 0 && cursor <= word.length()
+        && PinyinComposer.is_latin(word.charAt(cursor - 1));
+    }
+    _pinyin.type(c);
+    composition_changed();
+  }
+
+  /** What is being typed, as it is shown in the editor. */
+  String composing_text()
+  {
+    String text = _pinyin.raw_text();
+    return _pinyin.starts_with_english() ? separate_words(text) : text;
+  }
+
+  /** Add a space before [text] if it starts with an English word and if there is
+      an other one before the cursor. */
+  String separate_words(String text)
+  {
+    return (_composing_after_letter && _config.editor_config.accepts_words
+        && text.length() > 0 && PinyinComposer.is_latin(text.charAt(0))) ?
+      " " + text : text;
+  }
+
   /** Update the composing text in the editor. */
   void composition_changed()
   {
@@ -428,7 +531,7 @@ public final class KeyEventHandler
     if (conn != null)
     {
       if (_pinyin.is_composing())
-        conn.setComposingText(_pinyin.raw_text(), 1);
+        conn.setComposingText(composing_text(), 1);
       else
         conn.commitText("", 1);
     }
@@ -439,7 +542,7 @@ public final class KeyEventHandler
   void commit_composition(String text)
   {
     _pinyin_cursor = -1;
-    send_text(text);
+    send_text(separate_words(text));
     _recv.pinyin_changed();
   }
 
@@ -448,7 +551,7 @@ public final class KeyEventHandler
   {
     if (!is_composing())
       return;
-    String text = _pinyin.raw_text();
+    String text = composing_text();
     _pinyin.reset();
     InputConnection conn = _recv.getCurrentInputConnection();
     if (conn != null)
@@ -867,6 +970,7 @@ public final class KeyEventHandler
         return;
       }
     }
+    word_completed();
     send_text(" ");
   }
 
@@ -877,11 +981,14 @@ public final class KeyEventHandler
         && last_replaced_word != null)
     {
       replace_surrounding_text(last_replacement_word_len, 0, last_replaced_word + " ");
+      learn_word(last_replaced_word);
       last_replaced_word = null;
       _next_last_action = LastAction.SUGGESTION_UNDO;
     }
     else
     {
+      if (_letters.length() > 0)
+        _letters.setLength(_letters.length() - 1);
       send_key_down_up(KeyEvent.KEYCODE_DEL);
     }
   }
@@ -894,8 +1001,6 @@ public final class KeyEventHandler
     public void selection_state_changed(boolean selection_is_ongoing);
     /** The Pinyin being typed or the list of candidates changed. */
     public void pinyin_changed();
-    /** [KeyValue.PINYIN_HOLD_TO_CLEAR] was tapped, which does nothing. */
-    public void pinyin_clear_not_held();
     public InputConnection getCurrentInputConnection();
     public Handler getHandler();
   }

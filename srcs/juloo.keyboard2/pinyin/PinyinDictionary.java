@@ -20,8 +20,10 @@ public final class PinyinDictionary
       when there is no previous word. */
   public static final int LM_NONE = 0;
 
-  /** A value for word IDs that doesn't designate a word. */
+  /** Values for word IDs that don't designate a word, see [is_word]. */
   public static final int NO_WORD = 0;
+  /** Stands for an English word in a Chinese text. */
+  public static final int ENGLISH_WORD = 1;
 
   /** Every word cost include this constant, see [build_dict.py]. It makes long
       words preferred over several shorter words. */
@@ -147,6 +149,25 @@ public final class PinyinDictionary
     return (id == null) ? -1 : id;
   }
 
+  /** Whether a text can be divided into syllables. */
+  boolean is_pinyin(String text)
+  {
+    // Whether a syllable might start at each position
+    boolean[] starts = new boolean[text.length() + 1];
+    starts[0] = true;
+    for (int i = 0; i < text.length(); i++)
+    {
+      if (!starts[i])
+        continue;
+      if (text.charAt(i) == PinyinDecoder.SEPARATOR)
+        starts[i + 1] = true;
+      for (int end = i + 1; end <= text.length(); end++)
+        if (find_syllable(text.substring(i, end)) != -1)
+          starts[end] = true;
+    }
+    return starts[text.length()];
+  }
+
   /** Find a word from its text and its syllables. Returns [NO_WORD] if it
       doesn't exist. */
   public int find_word(String text, String[] syllables)
@@ -209,6 +230,9 @@ public final class PinyinDictionary
   public static int word_id(int n, int row) { return (n << 24) | row; }
   public static int word_length(int word) { return word >>> 24; }
   public static int word_row(int word) { return word & 0xFFFFFF; }
+
+  /** Whether an ID designates a word from this dictionary. */
+  public static boolean is_word(int word) { return word_length(word) > 0; }
 
   /** The first row in the range [lo, hi) for which the syllable at column [col]
       is greater than or equal to [syllable]. The rows must have the same

@@ -2,6 +2,7 @@ package juloo.keyboard2.pinyin;
 
 import java.nio.IntBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -93,11 +94,36 @@ public final class JapaneseTranslator
     return res;
   }
 
+  /** Translate what is before, between and after the English words of a
+      candidate. */
+  List<Part> translate(PinyinDecoder.Candidate c)
+  {
+    if (c.english.size() == 0)
+      return translate(c.words);
+    List<Part> res = new ArrayList<Part>();
+    int start = 0;
+    int pos = 0; // In the text
+    for (int i = 0, n = 0; i <= c.words.length; i++)
+    {
+      if (i < c.words.length && c.words[i] != PinyinDictionary.ENGLISH_WORD)
+        continue;
+      for (Part p : translate(Arrays.copyOfRange(c.words, start, i)))
+        res.add(new Part(pos + p.start, p.word, p.mark));
+      start = i + 1;
+      if (i < c.words.length)
+      {
+        String english = c.english.get(n++);
+        pos = c.text.indexOf(english, pos) + english.length();
+      }
+    }
+    return res;
+  }
+
   /** The translation of an entire candidate. [null] if it is not translated or if
       only some of its words are. */
   Part translate_whole(PinyinDecoder.Candidate c)
   {
-    for (Part p : translate(c.words))
+    for (Part p : translate(c))
       if (p.word.chinese.length() == c.text.length())
         return p;
     return null;
@@ -112,8 +138,8 @@ public final class JapaneseTranslator
     int[] starts = new int[words.length + 1];
     for (int i = 0; i < words.length; i++)
     {
-      if (words[i] == PinyinDictionary.NO_WORD)
-        return res; // Contains letters that were not converted
+      if (!PinyinDictionary.is_word(words[i]))
+        return res; // A letter that was not converted
       b.append(_dict.word(words[i]));
       starts[i + 1] = b.length();
     }

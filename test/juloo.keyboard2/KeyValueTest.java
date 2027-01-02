@@ -40,17 +40,18 @@ public class KeyValueTest
   }
 
   @Test
-  public void hold_to_clear()
+  public void pinyin_clear()
   {
-    assertEquals(KeyValue.CTRL, KeyValue.getKeyByName("ctrl"));
-    KeyValue k = KeyValue.PINYIN_HOLD_TO_CLEAR;
-    assertEquals("This is not a reading", -1,
-        k.getStateful().pinyin_choice_index());
-    KeyValue held = KeyModifier.modify_long_press(k);
-    assertEquals(KeyValue.PINYIN_CLEAR, held);
-    assertEquals(KeyValue.Editing.PINYIN_CLEAR, held.getEditing());
-    assertEquals("Holding a modifier doesn't clear", KeyValue.CTRL,
-        KeyModifier.modify_long_press(KeyValue.CTRL));
+    assertEquals("This is the key whose place it takes", KeyValue.CTRL,
+        KeyValue.getKeyByName("ctrl"));
+    KeyValue k = KeyValue.PINYIN_CLEAR;
+    assertEquals(KeyValue.Editing.PINYIN_CLEAR, k.getEditing());
+    assertEquals("一键清除", k.getString());
+    assertEquals("Holding it does the same as tapping it", k,
+        KeyModifier.modify_long_press(k));
+    assertTrue("It is not repeated", k.hasFlagsAny(KeyValue.FLAG_SPECIAL));
+    assertFalse("It doesn't stay activated",
+        k.hasFlagsAny(KeyValue.FLAG_LATCH));
   }
 
   @Test

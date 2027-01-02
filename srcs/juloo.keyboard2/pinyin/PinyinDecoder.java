@@ -22,7 +22,12 @@ import java.util.Set;
     Syllables can be abbreviated to their initial consonant ("zg" for "zhong
     guo") and the last syllable can be incomplete ("zhongg"). Digits can't be
     abbreviated because it would match too many words. The apostrophe separates
-    syllables explicitly ("xi'an"). */
+    syllables explicitly ("xi'an").
+
+    Digits might also be the keys of English words, see [EnglishWords]. These are
+    proposed after the first Chinese words, which doesn't change what is typed by
+    someone who ignores them. They only come first when what is typed makes no
+    sense in Chinese. */
 public final class PinyinDecoder
 {
   public static final char SEPARATOR = '\'';
@@ -31,6 +36,8 @@ public final class PinyinDecoder
   static final String[] PHONE_KEYS = new String[]{
     "", "", "abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"
   };
+  /** The digit that stands for each letter. */
+  static final String LETTER_KEYS = "22233344455566677778889999";
 
   /** Penalties make sure that abbreviations and incomplete syllables are not
       preferred over fully typed syllables. */
@@ -47,14 +54,36 @@ public final class PinyinDecoder
   /** Max number of candidates with the same number of letters. */
   static final int MAX_CANDIDATES = 200;
 
+  /** English comes before the best Chinese sentence if the difference between
+      their costs is greater than that. */
+  static final int COST_UNEXPECTED_ENGLISH = 40;
+  /** A sentence that contains an English word is not proposed if it costs that
+      much more than the best Chinese sentence. */
+  static final int MAX_ENGLISH_DIFFERENCE = 20;
+  /** Same but for the beginning of a sentence. The cost of the rest might depend
+      on the word before it. */
+  static final int MAX_ENGLISH_DIFFERENCE_BEFORE_END = 80;
+  /** Number of Chinese candidates that come before the English words. */
+  static final int CHINESE_BEFORE_ENGLISH = 3;
+  /** Same but for the words that were already chosen by the user. */
+  static final int CHINESE_BEFORE_CHOSEN = 1;
+  /** Number of English words that are next to each other and number of Chinese
+      candidates that come before the next ones. */
+  static final int MAX_ENGLISH_TOGETHER = 2;
+  static final int CHINESE_BETWEEN_ENGLISH = 5;
+
   final PinyinDictionary _dict;
   /** Might be [null]. */
   final LearnedWords _learned;
+  /** Might be [null]. */
+  final EnglishWords _english;
 
-  public PinyinDecoder(PinyinDictionary dict, LearnedWords learned)
+  public PinyinDecoder(PinyinDictionary dict, LearnedWords learned,
+      EnglishWords english)
   {
     _dict = dict;
     _learned = learned;
+    _english = english;
   }
 
   /** [syllables] are the syllables at the beginning of [input] that are already
@@ -73,24 +102,28 @@ public final class PinyinDecoder
     /** Number of characters from the input that are replaced by [text]. */
     public final int length;
     /** IDs of the words that make up [text]. [NO_WORD] stands for something
-        that is not a word. */
+        that is not a word and [ENGLISH_WORD] for each word in [english]. */
     public final int[] words;
+    /** The English words that are part of [text]. */
+    final List<String> english;
     final PinyinDictionary _dict;
 
-    Candidate(String text_, int length_, int[] words_, PinyinDictionary dict)
+    Candidate(String text_, int length_, int[] words_, List<String> english_,
+        PinyinDictionary dict)
     {
       text = text_;
       length = length_;
       words = words_;
+      english = english_;
       _dict = dict;
     }
 
     /** Its entire Pinyin, even if only some of the letters were typed. [null] if
-        it contains something that is not a word. */
+        it contains something that is not a Chinese word. */
     public String pinyin()
     {
       for (int w : words)
-        if (w == PinyinDictionary.NO_WORD)
+        if (!PinyinDictionary.is_word(w))
           return null;
       return _dict.pinyin(words);
     }
@@ -167,10 +200,8 @@ public final class PinyinDecoder
   /** The digit that stands for a letter. */
   static char phone_key(char letter)
   {
-    for (int i = 2; i < PHONE_KEYS.length; i++)
-      if (PHONE_KEYS[i].indexOf(letter) != -1)
-        return (char)('0' + i);
-    return letter;
+    return (letter >= 'a' && letter <= 'z') ? LETTER_KEYS.charAt(letter - 'a')
+      : letter;
   }
 
   static boolean is_vowel(char c)
@@ -224,8 +255,15 @@ public final class PinyinDecoder
     /** Learned phrases at the beginning of the input, the lowest cost first.
         These will be shown to the user too. */
     final List<PhraseMatch> _phrase_candidates = new ArrayList<PhraseMatch>();
+    /** Learned phrases that start at each position. */
+    final List<List<PhraseMatch>> _phrases = new ArrayList<List<PhraseMatch>>();
     /** The best sequences of words that end at each position. */
     final List<List<State>> _states = new ArrayList<List<State>>();
+    /** Like [_states] but for those that contain English words. They are kept
+        apart to not take the place of the others. */
+    final List<List<State>> _english_states = new ArrayList<List<State>>();
+    /** English words at the beginning of the input. */
+    List<EnglishWords.Match> _english_words = Collections.emptyList();
 
     /** Used by [find_words]. The rows that match the syllables found so far.
         Indexed by the number of syllables then by the length of the words. */
@@ -239,7 +277,9 @@ public final class PinyinDecoder
       for (int i = 0; i <= _len; i++)
       {
         _syllables.add(new ArrayList<Syllable>());
+        _phrases.add(Collections.<PhraseMatch>emptyList());
         _states.add(new ArrayList<State>());
+        _english_states.add(new ArrayList<State>());
       }
       int pos = 0;
       for (String s : syllables)
@@ -264,10 +304,26 @@ public final class PinyinDecoder
       _rows_start = new int[max + 1][max + 1];
       _rows_end = new int[max + 1][max + 1];
       _rows_end[0] = _dict._count;
-      _states.get(0).add(new State(null, 0, previous, lm_id(previous), 0));
+      _states.get(0).add(new State(null, 0, previous, lm_id(previous), 0,
+            null));
       for (int i = 0; i < _len; i++)
         if (_states.get(i).size() > 0)
-          extend_sentences(i);
+        {
+          find_words(i, i, 0, 0);
+          if (_learned != null)
+            _phrases.set(i, find_phrases(i));
+          extend_sentences(i, _states);
+        }
+      if (_english != null && has_digits())
+        find_english();
+    }
+
+    boolean has_digits()
+    {
+      for (int i = _unknown_start; i < _len; i++)
+        if (is_digit(_input.charAt(i)))
+          return true;
+      return false;
     }
 
     int skip_separators(int pos)
@@ -323,16 +379,45 @@ public final class PinyinDecoder
       dst.add(new Syllable(end, first, last, cost));
     }
 
-    /** Add every words and phrases that start at [pos] to the sentences that
-        end there. */
-    void extend_sentences(int pos)
+    /** Find the sentences that contain English words. Words are completed only
+        if what is typed can't be Pinyin. */
+    void find_english()
     {
-      find_words(pos, pos, 0, 0);
-      List<State> sentences = _states.get(pos);
-      if (_learned != null)
-        for (PhraseMatch m : find_phrases(pos))
-          for (State s : sentences)
-            add_phrase(s, m);
+      boolean complete = _states.get(_len).get(0).has_literal();
+      for (int pos = _unknown_start; pos < _len; pos++)
+      {
+        List<EnglishWords.Match> words = _english.find(_input, pos, complete);
+        if (pos == 0)
+          _english_words = words;
+        for (EnglishWords.Match m : words)
+        {
+          add_english(_states.get(pos), m);
+          add_english(_english_states.get(pos), m);
+        }
+        extend_sentences(pos, _english_states);
+      }
+    }
+
+    /** Add an English word to the best of some sentences. The cost of the word
+        doesn't depend on what is before it. */
+    void add_english(List<State> sentences, EnglishWords.Match m)
+    {
+      if (sentences.size() > 0)
+        add_state(_english_states, sentences.get(0), m.end,
+            PinyinDictionary.ENGLISH_WORD, PinyinDictionary.LM_NONE,
+            sentences.get(0).cost + m.cost, m);
+    }
+
+    /** Add every words and phrases that start at [pos] to the sentences that
+        end there. [states] is either [_states] or [_english_states]. */
+    void extend_sentences(int pos, List<List<State>> states)
+    {
+      List<State> sentences = states.get(pos);
+      if (sentences.size() == 0)
+        return;
+      for (PhraseMatch m : _phrases.get(pos))
+        for (State s : sentences)
+          add_phrase(states, s, m);
       for (int end = pos + 1; end <= _len; end++)
       {
         BestWords words = _words[pos][end];
@@ -343,26 +428,26 @@ public final class PinyinDecoder
           int w = words.words[i];
           int lm_id = lm_id(w);
           for (State s : sentences)
-            add_state(_states.get(end), s, end, w, lm_id,
-                s.cost + cost_after(s, w, lm_id, words.costs[i]));
+            add_state(states, s, end, w, lm_id,
+                s.cost + cost_after(s, w, lm_id, words.costs[i]), null);
         }
       }
       for (State s : sentences)
-        add_state(_states.get(pos + 1), s, pos + 1, PinyinDictionary.NO_WORD,
-            PinyinDictionary.LM_NONE, s.cost + COST_LITERAL);
+        add_state(states, s, pos + 1, PinyinDictionary.NO_WORD,
+            PinyinDictionary.LM_NONE, s.cost + COST_LITERAL, null);
     }
 
     /** Add a phrase to a sentence. */
-    void add_phrase(State s, PhraseMatch m)
+    void add_phrase(List<List<State>> states, State s, PhraseMatch m)
     {
       int cost = s.cost + m.extra_cost + _learned.cost(m.phrase)
         + _dict.pair_cost(s.lm_id, lm_id(m.phrase.words[0]));
-      List<State> states = _states.get(m.end());
-      if (states.size() == BEAM_SIZE
-          && states.get(BEAM_SIZE - 1).cost <= cost)
+      List<State> others = states.get(m.end());
+      if (others.size() == BEAM_SIZE
+          && others.get(BEAM_SIZE - 1).cost <= cost)
         return;
       State last = phrase_state(s, m, cost);
-      add_state(states, last.prev, last.end, last.word, last.lm_id, cost);
+      add_state(states, last.prev, last.end, last.word, last.lm_id, cost, null);
     }
 
     /** The words of a phrase after the last word of a sentence. */
@@ -372,7 +457,7 @@ public final class PinyinDecoder
       for (int w : m.phrase.words)
       {
         syllables += PinyinDictionary.word_length(w);
-        s = new State(s, m.ends[syllables - 1], w, lm_id(w), cost);
+        s = new State(s, m.ends[syllables - 1], w, lm_id(w), cost, null);
       }
       return s;
     }
@@ -388,7 +473,7 @@ public final class PinyinDecoder
 
     int lm_id(int word)
     {
-      if (word == PinyinDictionary.NO_WORD)
+      if (!PinyinDictionary.is_word(word))
         return PinyinDictionary.LM_NONE;
       return _dict.lm_id(PinyinDictionary.word_length(word),
           PinyinDictionary.word_row(word));
@@ -516,11 +601,15 @@ public final class PinyinDecoder
         }
     }
 
-    /** Keep the [BEAM_SIZE] best states sorted by cost. Only the best state is
-        kept for each last word. */
-    void add_state(List<State> states, State prev, int end, int word,
-        int lm_id, int cost)
+    /** Keep the [BEAM_SIZE] best states sorted by cost at each position. Only the
+        best state is kept for each last word. */
+    void add_state(List<List<State>> all_states, State prev, int end, int word,
+        int lm_id, int cost, EnglishWords.Match english)
     {
+      if (all_states == _english_states && cost > _states.get(end).get(0).cost
+          + MAX_ENGLISH_DIFFERENCE_BEFORE_END)
+        return;
+      List<State> states = all_states.get(end);
       int i = states.size();
       if (i == BEAM_SIZE && states.get(i - 1).cost <= cost)
         return;
@@ -529,7 +618,7 @@ public final class PinyinDecoder
       for (int j = 0; j < i; j++)
         if (states.get(j).same_word(word, lm_id))
           return;
-      states.add(i, new State(prev, end, word, lm_id, cost));
+      states.add(i, new State(prev, end, word, lm_id, cost, english));
       for (int j = states.size() - 1; j > i; j--)
         if (states.get(j).same_word(word, lm_id))
           states.remove(j);
@@ -546,7 +635,7 @@ public final class PinyinDecoder
       if (words != null
           && (sentence.is_single_word() || words.costs[0] < sentence.cost))
         sentence = new State(_states.get(0).get(0), _len, words.words[0],
-            PinyinDictionary.LM_NONE, words.costs[0]);
+            PinyinDictionary.LM_NONE, words.costs[0], null);
       for (PhraseMatch m : _phrase_candidates)
         if (m.end() == _len && m.rank_cost < sentence.cost)
           sentence = phrase_state(_states.get(0).get(0), m, m.rank_cost);
@@ -570,6 +659,12 @@ public final class PinyinDecoder
         }
         for (; i < size; i++)
           add_candidate(candidates, seen, end, words.words[i]);
+        if (end == _len)
+          sentence = insert_english(candidates, sentence);
+        else
+          for (EnglishWords.Match m : _english_words)
+            if (m.end == end)
+              candidates.add(english_state(m).candidate());
       }
       StringBuilder reading = new StringBuilder();
       StringBuilder letters = new StringBuilder();
@@ -586,7 +681,68 @@ public final class PinyinDecoder
         b.append(_dict.word(w));
       String text = b.toString();
       if (seen.add(text))
-        dst.add(new Candidate(text, end, words, _dict));
+        dst.add(new Candidate(text, end, words,
+              Collections.<String>emptyList(), _dict));
+    }
+
+    /** An English word at the beginning of the input. */
+    State english_state(EnglishWords.Match m)
+    {
+      return new State(_states.get(0).get(0), m.end,
+          PinyinDictionary.ENGLISH_WORD, PinyinDictionary.LM_NONE,
+          m.rank_cost, m);
+    }
+
+    /** Insert the English words into the candidates that replace the entire
+        input. [chinese] is the best sentence without them. Returns what comes
+        first. */
+    State insert_english(List<Candidate> dst, State chinese)
+    {
+      List<State> sentences = new ArrayList<State>();
+      for (EnglishWords.Match m : _english_words)
+        if (m.end == _len)
+          sentences.add(english_state(m));
+      // The best sentence that contains an English word and something else
+      List<State> states = _english_states.get(_len);
+      if (states.size() > 0 && states.get(0).prev.prev != null
+          && states.get(0).cost < chinese.cost + MAX_ENGLISH_DIFFERENCE)
+        sentences.add(states.get(0));
+      Collections.sort(sentences, new Comparator<State>()
+          {
+            @Override
+            public int compare(State a, State b) { return a.cost - b.cost; }
+          });
+      State best = chinese;
+      int chinese_count = dst.size();
+      // Number of candidates inserted in each place
+      int first = 0;
+      int chosen = 0;
+      int others = 0;
+      for (State s : sentences)
+      {
+        boolean is_word = s.prev.prev == null;
+        // Having chosen a word before is not enough to come first
+        int cost = is_word ? s.english.cost : s.cost;
+        int i;
+        if (cost + COST_UNEXPECTED_ENGLISH < chinese.cost)
+        {
+          if (first == 0)
+            best = s;
+          i = first++;
+        }
+        else if ((!is_word || s.english.chosen)
+            && chosen < MAX_ENGLISH_TOGETHER)
+          i = first + CHINESE_BEFORE_CHOSEN + chosen++;
+        else
+        {
+          i = first + chosen + others + Math.min(chinese_count,
+              CHINESE_BEFORE_ENGLISH
+              + others / MAX_ENGLISH_TOGETHER * CHINESE_BETWEEN_ENGLISH);
+          others++;
+        }
+        dst.add(i, s.candidate());
+      }
+      return best;
     }
 
     /** Find where each syllable of a word ends in the input. [ends] is filled
@@ -716,18 +872,22 @@ public final class PinyinDecoder
       final State prev;
       /** Position after the last word. */
       final int end;
-      /** ID of the last word or [NO_WORD] for a letter that is not converted. */
+      /** ID of the last word, [NO_WORD] for a letter that is not converted or
+          [ENGLISH_WORD]. */
       final int word;
       final int lm_id;
       final int cost;
+      /** [null] if the last word is not English. */
+      final EnglishWords.Match english;
 
-      State(State p, int e, int w, int l, int c)
+      State(State p, int e, int w, int l, int c, EnglishWords.Match en)
       {
         prev = p;
         end = e;
         word = w;
         lm_id = l;
         cost = c;
+        english = en;
       }
 
       boolean same_word(int word_, int lm_id_)
@@ -742,20 +902,48 @@ public final class PinyinDecoder
           && word != PinyinDictionary.NO_WORD;
       }
 
+      /** Whether some letters are not converted. */
+      boolean has_literal()
+      {
+        for (State s = this; s.prev != null; s = s.prev)
+          if (s.word == PinyinDictionary.NO_WORD)
+            return true;
+        return false;
+      }
+
       Candidate candidate()
       {
         int count = 0;
         for (State s = this; s.prev != null; s = s.prev)
           count++;
         int[] words = new int[count];
+        List<String> english = new ArrayList<String>();
         StringBuilder text = new StringBuilder();
         for (State s = this; s.prev != null; s = s.prev)
         {
           words[--count] = s.word;
-          text.insert(0, (s.word != PinyinDictionary.NO_WORD) ?
-              _dict.word(s.word) : s.literal());
+          text.insert(0, s.text());
+          if (s.english != null)
+            english.add(0, s.english.text);
+          if (s.is_after_english())
+            text.insert(0, ' ');
         }
-        return new Candidate(text.toString(), end, words, _dict);
+        return new Candidate(text.toString(), end, words, english, _dict);
+      }
+
+      /** What the last word is converted to. */
+      String text()
+      {
+        if (english != null)
+          return english.text;
+        return (word != PinyinDictionary.NO_WORD) ? _dict.word(word)
+          : literal();
+      }
+
+      /** Whether the last two words are English, they must be separated. */
+      boolean is_after_english()
+      {
+        return english != null && prev.english != null;
       }
 
       /** The letter that is not converted. */
@@ -774,6 +962,11 @@ public final class PinyinDecoder
           return;
         prev.read(reading, letters);
         int pos = prev.end;
+        if (english != null)
+        {
+          read_english(reading, letters);
+          return;
+        }
         int[] ends = new int[]{ end };
         if (word != PinyinDictionary.NO_WORD)
         {
@@ -798,6 +991,20 @@ public final class PinyinDecoder
           if (syllable != null && pos < _len)
             reading.append(' ');
         }
+      }
+
+      void read_english(StringBuilder reading, StringBuilder letters)
+      {
+        String typed = english.typed_text();
+        reading.append(typed);
+        if (end < _len)
+          reading.append(' ');
+        if (is_after_english())
+          letters.append(' ');
+        letters.append(typed);
+        for (int pos = prev.end; pos < end; pos++)
+          if (_input.charAt(pos) == SEPARATOR)
+            letters.append(SEPARATOR);
       }
     }
   }

@@ -43,6 +43,8 @@ public final class EditorConfig
   public boolean should_compose;
   /** Whether what is typed can be remembered. */
   public boolean should_learn;
+  /** Whether what is typed can be made of several words. */
+  public boolean accepts_words;
 
   public EditorConfig() {}
 
@@ -108,6 +110,16 @@ public final class EditorConfig
     should_compose = !numeric_layout && !is_password(info);
     should_learn = should_compose
       && (options & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
+    accepts_words = should_compose && !is_email_address(info);
+  }
+
+  static boolean is_email_address(EditorInfo info)
+  {
+    int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
+    return (info.inputType & InputType.TYPE_MASK_CLASS)
+        == InputType.TYPE_CLASS_TEXT
+      && (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+          || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);
   }
 
   static boolean is_password(EditorInfo info)

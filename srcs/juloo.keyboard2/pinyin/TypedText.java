@@ -88,13 +88,39 @@ final class TypedText
       than the first candidate. */
   void enter(List<int[]> choices, boolean chosen)
   {
-    int[] words = concat(choices);
-    for (int w : words)
+    for (int w : concat(choices))
       if (w == PinyinDictionary.NO_WORD) // Letters that couldn't be converted
       {
         clear();
         return;
       }
+    // What comes after an English word is not the continuation of what is before
+    List<int[]> consecutive = new ArrayList<int[]>();
+    for (int[] c : choices)
+    {
+      int start = 0;
+      for (int i = 0; i <= c.length; i++)
+      {
+        if (i < c.length && PinyinDictionary.is_word(c[i]))
+          continue;
+        if (i > start)
+          consecutive.add(Arrays.copyOfRange(c, start, i));
+        start = i + 1;
+        if (i == c.length)
+          break;
+        enter_words(consecutive, chosen);
+        clear();
+        consecutive = new ArrayList<int[]>();
+      }
+    }
+    enter_words(consecutive, chosen);
+  }
+
+  void enter_words(List<int[]> choices, boolean chosen)
+  {
+    if (choices.size() == 0)
+      return;
+    int[] words = concat(choices);
     if (_removed != null && is_replaced(_removed.words, words))
       learn(_removed, -1);
     _removed = null;

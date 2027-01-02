@@ -1,11 +1,11 @@
 package juloo.keyboard2.pinyin;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Translates short lines, like 我想吃拉面 or 你几点下班, with simple rules. The
     words come from [JapaneseDictionary] and everything around them must match
@@ -21,7 +21,8 @@ final class JapaneseGrammar
       are adjectives like 寒い and 静か; 'n' is a noun, 'l' too but it is a place;
       'p' is a complete sentence. Sentences made by the rules are 'v' when
       someone does something, 'w' when it can or must be done, 'd' when they end
-      with です and 'e' when they tell that something exists. */
+      with です and 'e' when they tell that something exists. What is before a
+      sentence has other kinds, see [BEGINNINGS]. */
   static final class Text
   {
     final String writing;
@@ -65,6 +66,12 @@ final class JapaneseGrammar
           reading.substring(0, reading.length() - n), kind, asks);
     }
 
+    Text drop(int w, int r)
+    {
+      return new Text(writing.substring(0, writing.length() - w),
+          reading.substring(0, reading.length() - r), kind, asks);
+    }
+
     Text with_kind(char k) { return new Text(writing, reading, k, asks); }
     Text asking() { return with_asks(true); }
     Text with_asks(boolean a) { return new Text(writing, reading, kind, a); }
@@ -73,14 +80,20 @@ final class JapaneseGrammar
 
   static final String VERB_KINDS = "15sk";
 
+  /** See [names]. */
+  private static final Map<String, String[]> NAMES = new ConcurrentHashMap<String, String[]>();
+  static final java.util.regex.Pattern SOMETHING = java.util.regex.Pattern.compile("一?[点些]什么");
   /** The most precise patterns are first. */
   static final Pattern[] PATTERNS = patterns();
+  /** The same for each first character, which most of the patterns have. 0 is for
+      the other characters. */
+  static final Map<Character, Pattern[]> PATTERNS_BY_START = patterns_by_start();
 
   /** What can be at the beginning of a sentence. The kind is 'm' for the person
       who talks, 'y' for the person who is listening, 's' for other subjects, 't'
       for times, 'x' for adverbs. */
   static final Map<String, Text> BEGINNINGS = new HashMap<String, Text>();
-  static final int MAX_BEGINNING = 5;
+  static final int MAX_BEGINNING = 8;
   static
   {
     add(BEGINNINGS, JapaneseRules.SPEAKERS, 'm');
@@ -115,15 +128,9 @@ final class JapaneseGrammar
 
   static final Map<String, Text> OBJECT_VERBS = verbs(JapaneseRules.OBJECT_VERBS);
   /** The keys are a verb and an object. */
-  static final Map<String, Text> OBJECT_VERBS_WITH = new HashMap<String, Text>();
-  static
-  {
-    String[] t = JapaneseRules.OBJECT_VERBS_WITH;
-    for (int i = 0; i < t.length; i += 3)
-      for (String verb : split(t[i], '|'))
-        for (String object : split(t[i + 1], ' '))
-          OBJECT_VERBS_WITH.put(verb + object, verb_entry(t[i + 2]));
-  }
+  static final Map<String, Text> OBJECT_VERBS_WITH = with_objects(JapaneseRules.OBJECT_VERBS_WITH);
+  static final Map<String, Text> GIVEN = verbs(JapaneseRules.GIVEN);
+  static final Map<String, Text> GIVEN_WITH = with_objects(JapaneseRules.GIVEN_WITH);
   static final Map<String, Text> VERBS_IN_SENTENCES = verbs(JapaneseRules.VERBS_IN_SENTENCES);
   static final Map<String, Text> ADJECTIVES_IN_SENTENCES =
     verbs(JapaneseRules.ADJECTIVES_IN_SENTENCES);
@@ -134,6 +141,8 @@ final class JapaneseGrammar
   static final Map<String, Text> OTHER_FAMILY = new HashMap<String, Text>();
   static final Map<String, Text> PLACES = new HashMap<String, Text>();
   static final Map<String, Text> COLORS = new HashMap<String, Text>();
+  static final Map<String, Text> GREETINGS = new HashMap<String, Text>();
+  static final Map<String, Text> BEING_THERE = new HashMap<String, Text>();
   static
   {
     add(STARTING, JapaneseRules.STARTING, 'd');
@@ -143,9 +152,53 @@ final class JapaneseGrammar
     add(OTHER_FAMILY, JapaneseRules.OTHER_FAMILY, 'n');
     add(PLACES, JapaneseRules.PLACES, 'n');
     add(COLORS, JapaneseRules.COLORS, 'i');
+    add(GREETINGS, JapaneseRules.GREETINGS, 'p');
+    add(BEING_THERE, JapaneseRules.BEING_THERE, 'd');
+  }
+
+  /** In [BEGINNINGS], or a time like 下午三点. */
+  static Text beginning(String t)
+  {
+    Text r = BEGINNINGS.get(t);
+    r = (r == null) ? JapaneseNumbers.beginning(t) : r;
+    return (r == null && t.endsWith("前")) ? until(t) : r;
+  }
+
+  /** 三点前, 周五之前 */
+  static Text until(String t)
+  {
+    String s = t.endsWith("以前") ? "" : without_end(without_end(t, "前"), "之");
+    Text when = (s.length() < 2) ? null : beginning(s);
+    if (when == null || when.asks || !(when.kind == 't' || is_clock(when)))
+      return null;
+    return (is_clock(when) ? when.drop(1) : when).append("までに").with_kind('x');
+  }
+
+  static boolean is_beginning(String t) { return beginning(t) != null; }
+
+  /** 八時に, 三日後に */
+  static boolean is_clock(Text t)
+  {
+    if (t.kind != 'x')
+      return false;
+    for (String s : new String[]{ "時に", "半に", "分に", "ごろに", "過ぎに", "後に", "前に" })
+      if (t.writing.endsWith(s))
+        for (int i = 0; i < t.writing.length(); i++)
+          if ("一二三四五六七八九十百千半数".indexOf(t.writing.charAt(i)) != -1)
+            return true;
+    return false;
   }
 
   final JapaneseDictionary _dict;
+  final JapaneseNames _names;
+  final JapaneseMessages _messages = new JapaneseMessages(this);
+  final JapaneseChanges _changes = new JapaneseChanges(this, _messages);
+  final JapaneseReports _reports = new JapaneseReports(this, _changes);
+  final JapanesePlans _plans = new JapanesePlans(this, _messages, _reports);
+  final JapaneseRequests _requests = new JapaneseRequests(this, _messages, _reports);
+  final JapaneseActions _actions = new JapaneseActions(this, _messages, _plans);
+  final JapaneseDaily _daily = new JapaneseDaily(this, _messages, _actions);
+  final JapaneseTerse _terse = new JapaneseTerse(this, _messages);
   /** What was removed from the end of the line, 吗 is first if it is there. */
   String _end = "";
   boolean _question = false;
@@ -166,20 +219,94 @@ final class JapaneseGrammar
   JapaneseGrammar(JapaneseDictionary dict)
   {
     _dict = dict;
+    _names = new JapaneseNames(dict);
   }
 
   /** Returns [null] if the line is not understood. */
   Text translate(String line)
   {
+    if (line.length() < 2 || line.length() > MAX_LENGTH)
+      return null;
+    JapaneseNames.Line names = _names.find(line);
+    Text r = (names == null) ? null : with_names(names.text);
+    if (r != null)
+      return names.put_back(r);
+    return (names == null || !names.known) ? translate_line(line) : null;
+  }
+
+  /** In [t], there is a character in place of each name. */
+  Text with_names(String t)
+  {
+    if (t.length() == 1)
+      return noun(t);
+    Text r = called(t, true);
+    if (r == null && t.startsWith("请问", 1))
+      r = called(t, false); // 王老师请问您在吗
+    if (r == null)
+      r = translate_line(t);
+    return (r == null) ? called(t, false) : r;
+  }
+
+  /** 王老师您好, 谢谢汤姆, 汤姆你在哪: said to the person whose name is first or last. */
+  Text called(String t, boolean greeting)
+  {
+    int last = t.length() - 1;
+    if (t.charAt(0) == '祝' && last > 1 && JapaneseNames.is_name(t.charAt(1)))
+      return greeting ? called(t.substring(1), true) : null; // 祝王老师生日快乐
+    boolean first = JapaneseNames.is_name(t.charAt(0));
+    if (!first && !JapaneseNames.is_name(t.charAt(last)))
+      return null;
+    String said = first ? t.substring(1) : t.substring(0, last);
+    if (greeting && ((!first && said.length() == 1)
+          || (first && JapaneseRules.REPLIES_TO_NAME.contains(" " + said + " "))))
+      return null;
+    Text r = greeting ? greeting(said) : said_to(said, first);
+    Text name = noun(first ? t.substring(0, 1) : t.substring(last));
+    return (r == null) ? null : first ? name.append("、").append(r).with_kind('p')
+        : r.append("、").append(name).with_kind('p');
+  }
+
+  Text greeting(String said)
+  {
+    Text r = GREETINGS.get(said);
+    if (r != null)
+      return r;
+    r = lookup(said);
+    if (r == null && said.length() > 1
+        && JapaneseRules.PARTICLES.indexOf(said.charAt(said.length() - 1)) != -1)
+      return greeting(said.substring(0, said.length() - 1)); // 你好啊
+    if (r != null)
+      for (String s : JapaneseRules.GREETED)
+        if (r.writing.startsWith(s))
+          return r;
+    return null;
+  }
+
+  /** What is not understood with the name in it: 汤姆你在哪 but not 汤姆我认识. */
+  Text said_to(String said, boolean first)
+  {
+    Text r = (said.length() < 2) ? null : translate_line(said);
+    if (r == null)
+      return null;
+    for (String s : new String[]{ "ください", "ましょう", "ましょうか", "もらえますか" })
+      if (r.writing.endsWith(s))
+        return r;
+    return (first ? "我你您请别快咱".indexOf(said.charAt(0)) != -1
+        : is_line(lookup(said)) && "你您吧吗呢啊见安好".indexOf(said.charAt(said.length() - 1)) != -1)
+      ? r : null;
+  }
+
+  Text translate_line(String line)
+  {
     int n = line.length();
-    if (n < 2 || n > MAX_LENGTH)
+    if (n < 2)
       return null;
     // 我爱你宝贝, 宝贝我爱你
     for (String s : JapaneseRules.CALLED)
       if (n > s.length() + 1)
       {
         String said = line;
-        if (line.endsWith(s) && "你了安吧好见呢吗啊".indexOf(line.charAt(n - s.length() - 1)) != -1)
+        if (line.endsWith(s) && "你了安吧好见呢吗啊乐".indexOf(line.charAt(n - s.length() - 1)) != -1)
           said = without_end(line, s);
         else if (line.startsWith(s)
             && "我你别快不早晚对谢生再".indexOf(line.charAt(s.length())) != -1)
@@ -187,7 +314,7 @@ final class JapaneseGrammar
         if (said == line || lookup(line) != null)
           continue;
         Text known = lookup(said);
-        return is_line(known) ? known : translate(said);
+        return is_line(known) ? known : translate_line(said);
       }
     // 坐这吧: 坐这里吧
     int here = Math.max(line.lastIndexOf('这'), line.lastIndexOf('那'));
@@ -203,20 +330,23 @@ final class JapaneseGrammar
     _end = line.substring(n);
     line = line.substring(0, n);
     if (n > 3 && n % 2 == 0 && line.endsWith(line.substring(0, n / 2)))
-      return translate(line.substring(0, n / 2) + _end); // 好冷好冷
+      return translate_line(line.substring(0, n / 2) + _end); // 好冷好冷
     if (!_question && asks_what(line))
     {
-      line = line.replaceAll("一?[点些]什么", "什么"); // 你想吃点什么: 你想吃什么
+      line = SOMETHING.matcher(line).replaceAll("什么"); // 你想吃点什么: 你想吃什么
       n = line.length();
     }
     _line = line;
     _any = is_any(line);
     _someone = line.startsWith("有人");
-    _person = n > 1 && "我你他她".indexOf(line.charAt(0)) != -1 && !line.startsWith("你们");
+    _person = n > 1 && !line.startsWith("你们")
+      && ("我你他她".indexOf(line.charAt(0)) != -1 || JapaneseNames.is_name(line.charAt(0)));
     _past = false;
     for (String s : JapaneseRules.PAST)
       _past = _past || line.contains(s);
-    Text r = null;
+    Text r = (_end.length() == 0 && !_question) ? only_time(line) : null;
+    if (r != null)
+      return r;
     if (_end.equals("啦") && ends_with_verb(line))
     {
       _end = "";
@@ -224,7 +354,8 @@ final class JapaneseGrammar
       _end = "啦";
     }
     // 这帮, 那来 are not sentences
-    if (n == 2 && "这那".indexOf(line.charAt(0)) != -1 && !is_line(lookup(line)))
+    if (n == 2 && "这那".indexOf(line.charAt(0)) != -1 && !is_line(lookup(line))
+        && !JapaneseNames.is_name(line.charAt(1)))
       return (_end.length() == 0) ? part_of_sentence(line) : null;
     if (_end.length() == 0 && "这那".indexOf(line.charAt(0)) != -1
         && NOUNS_IN_SENTENCES.containsKey(line))
@@ -249,9 +380,11 @@ final class JapaneseGrammar
     String what = (r != null) ? "" : _end.startsWith("呢") ? line
         : (n == 2 && line.charAt(1) == '呢') ? line.substring(0, 1) : "";
     // 那警察呢 but not 那个人呢
-    if (what.length() > 2 && what.charAt(0) == '那'
+    if (what.length() > (JapaneseNames.is_name(without_start(what, "那")) ? 1 : 2)
+        && what.charAt(0) == '那'
         && JapaneseRules.COUNTED_WITH_NA.indexOf(what.charAt(1)) == -1
-        && lookup(what.substring(1)) != null && lookup(what.substring(1)).is("nlz "))
+        && (JapaneseNames.is_name(what.substring(1))
+          || (lookup(what.substring(1)) != null && lookup(what.substring(1)).is("nlz "))))
     {
       Text next = noun(what.substring(1));
       if (next != null && !next.asks)
@@ -291,16 +424,30 @@ final class JapaneseGrammar
       {
         Text reply = lookup(line.substring(0, i));
         r = is_line(reply) ? sentence(line.substring(i), 0) : null;
-        if (r != null)
+        if (r != null && reply.writing.startsWith("ありがとう") && "你您".indexOf(line.charAt(i)) != -1
+            && !r.writing.endsWith("ください"))
+          r = null; // 谢谢你借给我钱
+        if (r != null && reply.writing.startsWith("ありがとう") && is_line(r)
+            && (r.writing.endsWith("てください") || r.writing.endsWith("でください")))
+          r = r.drop(4).append("くれてありがとうございます"); // 谢谢你通知我
+        else if (r != null)
           r = reply.append("、").append(r);
       }
-    if (r == null && _end.length() == 0)
-      return part_of_sentence(line);
-    if (r != null && r.writing.startsWith("にあり"))
+    if (r == null)
+    {
+      String end = _end;
+      Text noun = (end.length() == 0) ? part_of_sentence(line) : null;
+      Text parts = (noun != null) ? null : _reports.parts(line + (_question ? "吗" : "") + end);
+      if (parts == null && noun == null)
+        parts = _actions.called(line + (_question ? "吗" : "") + end);
+      if (parts != null || end.length() == 0)
+        return (parts != null) ? parts : noun;
+    }
+    if (r != null && starts_with_particle(r.writing))
       return null; // 不在于
     // 多久去一次, 我要迟到几分钟
     if (r != null && ((line.contains("多久") && (line.contains("一次") || line.contains("一遍")))
-          || (!_question && line.contains("我") && line.indexOf('几') > 0
+          || (!_question && line.contains("我") && line.indexOf('几') > 0 && !r.writing.contains("もう数")
               && line.charAt(line.indexOf('几') - 1) != '好'
             && starts_with_amount(line.substring(line.indexOf('几'))) > 0)))
       return null;
@@ -334,8 +481,8 @@ final class JapaneseGrammar
     if ((r.asks && r.writing.endsWith("ください") && r.writing.indexOf("か教えて") == -1)
         || r.writing.startsWith("と思") || r.writing.contains("、と思")
         || (line.contains("他妈") && !line.contains("他妈妈"))
-        || (line.endsWith("还") && !_dict.contains(line.substring(line.length() - 2)))
-        || line.endsWith("好像") || line.contains("什么鬼")
+        || (line.endsWith("还") && !contains(line.substring(line.length() - 2)))
+        || line.endsWith("好像") || line.endsWith("似乎") || line.contains("什么鬼") || line.contains("最近一次")
         || (n == 2 && line.charAt(1) == '像' && is_person(line.substring(0, 1))) // 我像
         || line.endsWith("我有东西"))
       return null;
@@ -354,6 +501,15 @@ final class JapaneseGrammar
       if (r.writing.endsWith(s))
         return r.append("か");
     return null;
+  }
+
+  /** Something is missing before it: 就显得. */
+  static boolean starts_with_particle(String writing)
+  {
+    for (String s : new String[]{ "にあり", "にあっ", "に見え", "と呼ば", "しかな", "をし", "にし", "まま", "またと", "主にに" })
+      if (writing.startsWith(s))
+        return true;
+    return false;
   }
 
   /** Whether 点什么 or 些什么 at the end of a line asks what. It can also mean
@@ -390,7 +546,7 @@ final class JapaneseGrammar
   boolean ends_with_verb(String t)
   {
     for (int i = 0; i < t.length() && i <= MAX_BEGINNING; i++)
-      if ((i == 0 || BEGINNINGS.containsKey(t.substring(0, i))) && verb(t.substring(i)) != null)
+      if ((i == 0 || is_beginning(t.substring(0, i))) && verb(t.substring(i)) != null)
         return true;
     return false;
   }
@@ -405,7 +561,7 @@ final class JapaneseGrammar
     {
       if (count[1].asks)
         return null;
-      if (t.endsWith("人") && t.length() == 3)
+      if (t.endsWith("个人"))
         return count[1];
       if (t.charAt(0) == '一' && t.charAt(1) == '个' && t.indexOf('的') != -1)
         return count[0]; // 一个安全的地方
@@ -413,10 +569,10 @@ final class JapaneseGrammar
       return ("杯碗瓶份块".indexOf(t.charAt(1)) != -1) ? count[0].append(count[1])
         : count[1].append("の").append(count[0]);
     }
-    Text r = BEGINNINGS.get(t);
+    Text r = JapaneseNumbers.is_day(t) ? null : beginning(t);
     if (r == null || r.writing.length() == 0 || r.writing.endsWith("、"))
       r = noun(t);
-    else if (r.writing.endsWith("時に") || r.writing.endsWith("半に"))
+    else if (is_clock(r))
       r = r.drop(1); // 七点
     if (r != null && t.endsWith("里") && !NOUNS_IN_SENTENCES.containsKey(t)
         && !r.writing.endsWith("中"))
@@ -424,10 +580,57 @@ final class JapaneseGrammar
     return (r == null || r.asks) ? null : r;
   }
 
+  /** 下午三点, 五月一号, 明天八点, 八点到九点: nothing is said about it. */
+  Text only_time(String t)
+  {
+    Text r = contains(t) ? null : amount(t);
+    if (r != null && !r.asks)
+      return r; // 一百二十块
+    r = (contains(t) || JapaneseNumbers.is_day(t)) ? null : beginning(t);
+    return (r == null) ? with_numbers(t) : is_clock(r) ? r.drop(1) : is_date(r) ? r : null;
+  }
+
+  /** 明天八点, 一天三次, 八点到九点 */
+  static Text with_numbers(String t)
+  {
+    if (t.startsWith("现在"))
+      return null;
+    if (t.charAt(0) == '从' && t.indexOf('到') > 2)
+      t = t.substring(1);
+    for (int i = t.length() - 2; i > 1; i--)
+    {
+      Text a = beginning(t.substring(0, i));
+      Text b = beginning(t.substring(i));
+      if (a != null && b != null && a.kind == 't' && !a.asks && (is_clock(b) || is_date(b)))
+        return is_clock(b) ? before_hour(a).append(b.drop(1)) : a.append("の").append(b);
+      Text length = (b == null) ? amount(t.substring(0, i)) : null;
+      Text times = (length == null || length.asks) ? null : amount(t.substring(i));
+      if (times != null && !times.asks && t.charAt(0) == '一' && times.writing.endsWith("回")
+          && !length.writing.endsWith("回"))
+        return length.append("に").append(times); // 一天三次
+      if (t.charAt(i) != '到' || a == null)
+        continue;
+      Text until = beginning(t.substring(i + 1));
+      if (until != null && (a.kind == 't' || is_clock(a)) && (until.kind == 't' || is_clock(until)))
+        return (is_clock(a) ? a.drop(1) : a).append("から")
+          .append(is_clock(until) ? until.drop(1) : until).append("まで");
+    }
+    return null;
+  }
+
   /** 两杯咖啡: コーヒー and 二杯. Returns [null] if it isn't a number before a
       noun. 一 is often not translated: 买一本书. */
   Text[] counted(String t, boolean one)
   {
+    for (int i = Math.min(7, t.length() - 2); i > 1 && amount(t) == null; i--) // 十五个学生
+      if (JapaneseNumbers.parse(t.substring(0, i)) > 10)
+      {
+        Text n = noun(t.substring(i + 1));
+        String[] c = (n == null || n.asks || is_person(t.substring(i + 1))) ? null
+            : counter(t.charAt(i), t.substring(i + 1));
+        return (c == null) ? null
+          : new Text[]{ n, JapaneseNumbers.counted(JapaneseNumbers.parse(t.substring(0, i)), c) };
+      }
     int number = (t.length() < 3) ? -1 : JapaneseRules.NUMBERS.indexOf(t.charAt(0));
     if (number == -1 || (number == 0 && !one && "杯碗瓶张份".indexOf(t.charAt(1)) == -1))
       return null;
@@ -450,13 +653,16 @@ final class JapaneseGrammar
   /** 两个小时: 二時間, 三次: 三回 */
   static Text amount(String t)
   {
+    if (t.startsWith("零下") && t.endsWith("度"))
+    {
+      Text below = (t.length() < 4) ? null : amount(t.substring(2));
+      return (below == null || below.asks) ? null : text("マイナス", 'n').append(below);
+    }
     for (int i = 0; i < JapaneseRules.AMOUNTS.length; i += 2)
       if (JapaneseRules.AMOUNTS[i].contains(" " + t + " "))
         return text(JapaneseRules.AMOUNTS[i + 1], 'n');
     int number = (t.length() < 2) ? -1 : JapaneseRules.NUMBERS.indexOf(t.charAt(0));
-    if (number == -1)
-      return null;
-    for (int i = 0; i < JapaneseRules.UNITS.length; i += 3)
+    for (int i = 0; i < JapaneseRules.UNITS.length && number != -1; i += 3)
       if (JapaneseRules.UNITS[i].contains(" " + t.substring(1) + " "))
       {
         boolean asks = t.charAt(0) == '几';
@@ -466,14 +672,14 @@ final class JapaneseGrammar
             + JapaneseRules.UNITS[i + 1],
             split(JapaneseRules.UNITS[i + 2], ' ').get(number), 'n', asks);
       }
-    return null;
+    return JapaneseNumbers.amount(t);
   }
 
   /** 每天睡 */
   static boolean starts_with_adverb(String t)
   {
     for (int i = Math.min(MAX_BEGINNING, t.length() - 1); i > 0; i--)
-      if (BEGINNINGS.containsKey(t.substring(0, i)))
+      if (is_beginning(t.substring(0, i)))
         return true;
     return false;
   }
@@ -481,7 +687,7 @@ final class JapaneseGrammar
   /** The length of an amount at the beginning: 两次日本. [0] if there is none. */
   static int starts_with_amount(String t)
   {
-    for (int i = Math.min(5, t.length()); i > 1; i--)
+    for (int i = Math.min(8, t.length()); i > 1; i--)
       if (amount(t.substring(0, i)) != null
           && (i == t.length() || t.charAt(i - 1) != '块')) // 两块蛋糕
         return i;
@@ -523,6 +729,7 @@ final class JapaneseGrammar
   static final int BEGUN = 128; // Anything else, like 其实
   static final int ADVERB = 256; // 经常
   static final int THING = 512; // The subject is a noun but not a living being
+  static final int PLACE = 1024; // The subject is a place
 
   Text sentence(String t, int said)
   {
@@ -538,21 +745,57 @@ final class JapaneseGrammar
       return text("そういう人[ひと]です", 'd');
     if (t.equals("很多") && (said & NOUN) != 0)
       return text("多[おお]いです", 'd');
+    Text stated = stated(t, said);
+    if (stated != null)
+      return stated;
+    // 我妈很好, 他好吗
+    if ((said & (SOMEONE | NOUN)) != 0 && (said & (THING | PLACE)) == 0 && !_line.contains("人很好")
+        && (t.equals("很好") || (_question && t.equals("好"))))
+      return text("元気[げんき]です", 'd');
+    // 他在吗, 手机还在吗
+    Text there = ((said & (SOMEONE | NOUN)) != 0) ? BEING_THERE.get(t) : null;
+    if (there != null)
+      return ((said & THING) == 0) ? there
+        : new Text(there.writing.replace("みんな", "全部").replace("いま", "ありま"),
+            there.reading.replace("みんな", "ぜんぶ").replace("いま", "ありま"), 'd', false);
     // 睡了 is about me when it's alone
     Text r = complete_line(t);
     if (r != null && said != 0 && !can_continue(r, t, said))
       r = null;
+    if (r != null && (said & (NOT_YOU | LISTENER)) != 0 && (said & (THING | PLACE)) == 0)
+      r = about_persons(r, _line.substring(0, Math.max(0, _line.lastIndexOf(t))), t);
     if (r != null && (said & NOT_YOU) != 0
         && (r.writing.endsWith("ください")
             || ((said & TOPIC) != 0 && t.endsWith("了")
               && !(r.writing.startsWith("もう") && r.writing.endsWith("です")))))
     {
       // 我再说一遍
-      Text other = predicate(t, said);
+      Text other = t.equals("好多了") ? null : predicate(t, said);
       if (other != null || r.writing.endsWith("ください"))
         return other;
     }
     if (r != null || (t.startsWith("再见") && t.length() > 2))
+      return r;
+    r = _messages.find(t, said);
+    if (r == null)
+      r = _changes.find(t, said);
+    if (r == null && said == 0)
+      r = _plans.thanks(t);
+    if (r != null)
+      return r;
+    if ((t.startsWith("多") || t.startsWith("再多"))
+        && (said & (SOMEONE | NOUN | NOT_YOU)) == 0) // 多住几天
+    {
+      r = _requests.told(t);
+      if (r != null)
+        return r;
+    }
+    r = _terse.early(t, said);
+    if (r == null)
+      r = _actions.early(t, said);
+    if (r == null)
+      r = _daily.early(t, said);
+    if (r != null)
       return r;
     for (String s : JapaneseRules.SAID_WELL)
       if (t.endsWith(s) && is_living(without_end(t, s)))
@@ -591,7 +834,7 @@ final class JapaneseGrammar
         return r.drop(2).append("でしょう").asking();
       return text("もしかして", 'x').append(r).append("か").asking();
     }
-    if (!_dict.contains(t) || _dict.find(t) != null) // Can be divided
+    if (!contains(t) || find(t) != null) // Can be divided
     {
       r = predicate(t, said);
       if (r != null || is_choice(t))
@@ -607,7 +850,17 @@ final class JapaneseGrammar
       r = with_subject(t, said);
     if (r == null)
       r = with_clause(t, said);
-    return r;
+    if (r == null)
+      r = _requests.find(t, said);
+    if (r == null)
+      r = _actions.find(t, said);
+    if (r == null)
+      r = _daily.find(t, said);
+    if (r == null)
+      r = _terse.find(t, said);
+    if (r == null)
+      r = _plans.find(t, said);
+    return (r == null) ? _reports.find(t, said) : r;
   }
 
   /** 去不去, 喜不喜欢, 有没有 */
@@ -620,7 +873,7 @@ final class JapaneseGrammar
   static boolean starts_with_owner(String t)
   {
     for (int i = 1; i <= 2 && i < t.length(); i++)
-      if (JapaneseRules.OWNERS.contains(" " + t.substring(0, i) + " "))
+      if (is_owner(t.substring(0, i)))
         for (int j = Math.min(i + 3, t.length()); j > i; j--)
         {
           String owned = t.substring(i, j);
@@ -629,6 +882,12 @@ final class JapaneseGrammar
             return true;
         }
     return false;
+  }
+
+  /** 的 is often left out after them: 我朋友, 汤姆手机. */
+  static boolean is_owner(String t)
+  {
+    return JapaneseRules.OWNERS.contains(" " + t + " ") || JapaneseNames.is_name(t);
   }
 
   /** Lines that are in the dictionary. */
@@ -667,12 +926,17 @@ final class JapaneseGrammar
       return false; // 他喜欢你
     if ((said & ADVERB) != 0 && w.indexOf('、') != -1)
       return false; // 也许我会的
-    if (said != 0 && w.equals("まさか"))
-      return false; // 也许不会吧
+    if (said != 0 && (w.equals("まさか") || t.equals("干什么") || t.equals("做什么")
+          || t.equals("干嘛")))
+      return false; // 也许不会吧, 周末干什么
     if ((said & (NOUN | SOMEONE | LISTENER)) != 0 && JapaneseRules.ANSWERS.contains(" " + t + " "))
       return false;
-    if ((said & (NOUN | SOMEONE)) != 0 && w.indexOf('は') > 0)
+    if ((said & (NOUN | SOMEONE)) != 0 && w.replace("には", "").indexOf('は') > 0)
       return false; // It has another topic
+    if ((said & (NOUN | SOMEONE)) != 0 && (said & THING) == 0)
+      for (String s : new String[]{ "彼が", "彼女が", "私が" })
+        if (w.startsWith(s))
+          return false; // 警察找到他了
     // 他来晚了 is not: 遅れてすみません
     if ((said & (SOMEONE | LISTENER | NOUN)) != 0)
       for (String s : JapaneseRules.ABOUT_ME)
@@ -689,6 +953,29 @@ final class JapaneseGrammar
     w = w.substring(0, n);
     return w.endsWith("です") || w.endsWith("ます") || w.endsWith("ません") || w.endsWith("でした")
         || w.endsWith("ました");
+  }
+
+  /** Change a complete line that comes after [who]. 他就在那儿: people are いる,
+      not ある. 他们都一样: 都 is about them, not about things. */
+  static Text about_persons(Text line, String who, String t)
+  {
+    Text r = line;
+    for (String s : new String[]{ "ここ", "そこ", "あそこ" })
+      if (r.writing.equals(s + "です") || r.writing.equals(s + "にあります")
+          || r.writing.equals(s + "にありますよ"))
+        r = text(s + "にいます", 'p').append(r.writing.endsWith("よ") ? "よ" : "");
+    if (r.writing.endsWith("近くです") || r.writing.endsWith("後ろです"))
+      r = r.drop(2).append("にいます");
+    boolean several = who.endsWith("们");
+    for (String s : JapaneseRules.SEVERAL)
+      several = several || who.endsWith(s);
+    if (!several || t.charAt(0) != '都')
+      return r;
+    if (r.writing.equals("全部あります"))
+      return text("みんな持[も]っています", 'p');
+    return new Text(r.writing.replace("全部", "みんな").replace("どれも", "みんな").replace("にありま", "にいま"),
+        r.reading.replace("ぜんぶ", "みんな").replace("どれも", "みんな").replace("にありま", "にいま"),
+        r.kind, r.asks);
   }
 
   static boolean asks(String t)
@@ -720,9 +1007,54 @@ final class JapaneseGrammar
   boolean is_word_start(String t)
   {
     for (int i = Math.min(3, t.length()); i > 1; i--)
-      if (_dict.contains(t.substring(0, i)) && !is_line(lookup(t.substring(0, i))))
+      if (contains(t.substring(0, i)) && !is_line(lookup(t.substring(0, i))))
         return true;
     return false;
+  }
+
+  /** 现在八点了, 他三十岁, 一共三十块, 还有五分钟, 十分钟到: a number is all that is
+      said about something. */
+  Text stated(String t, int said)
+  {
+    boolean now = t.endsWith("了");
+    String s = now ? t.substring(0, t.length() - 1) : t;
+    if (s.length() < 2)
+      return null;
+    for (String left : new String[]{ "还有", "还剩", "还剩下", "只剩", "只剩下" })
+    {
+      Text a = s.startsWith(left) ? amount(s.substring(left.length())) : null;
+      if (a != null && a.writing.endsWith("日間"))
+        a = a.drop(1, 2);
+      if (a != null && !a.asks)
+        return left.startsWith("还") ? text("あと", 'x').append(a).append("です").with_kind('d')
+          : text("あと", 'x').append(a).append("しかありません").with_kind('d');
+    }
+    for (int i = s.length() - 1; i > 1 && i > s.length() - 4; i--)
+      if (JapaneseRules.ARRIVES.contains(" " + s.substring(i) + " "))
+      {
+        Text a = amount(s.substring(0, i));
+        if (a != null && !a.asks)
+          return a.append(text("で着[つ]きます", 'v'));
+      }
+    if (said == 0 && !now)
+      return null;
+    s = (said != 0 && s.length() > 2) ? without_start(s, "是") : s; // 会议是八点
+    Text b = (s.equals("一点") && (said & TIME) == 0) ? null : beginning(s); // 辣一点
+    if (b != null && is_clock(b) && !b.writing.endsWith("後に") && !b.writing.endsWith("前に"))
+      return (said == 0 ? text("もう", 'x').append(b.drop(1)) : b.drop(1)).append("です")
+        .with_kind('d');
+    Text a = amount(s);
+    if (a == null || a.asks)
+      return null;
+    char end = a.writing.charAt(a.writing.length() - 1);
+    if (end == '歳')
+      return a.append(now ? "になりました" : "です").with_kind('d');
+    if (end == '回' && (said & (TIME | ADVERB)) != 0) // 每天三次
+      return a.append("です").with_kind('d');
+    return (JapaneseRules.STATED.indexOf(end) != -1
+        && (said & (NOUN | ADVERB | TIME | BEGUN)) != 0
+        && ((said & (SOMEONE | LISTENER)) == 0 || (said & THING) != 0))
+      ? a.append("です").with_kind('d') : null;
   }
 
   /** A subject, a time or an adverb and then a sentence. */
@@ -742,7 +1074,7 @@ final class JapaneseGrammar
       String about = t.substring(why.length());
       for (int i = Math.min(MAX_BEGINNING, about.length() - 1); i > 0; i--)
       {
-        Text b = BEGINNINGS.get(about.substring(0, i));
+        Text b = beginning(about.substring(0, i));
         if (b != null && b.is("myst") && !b.asks && !starts_after(about.substring(i))
             && (i > 1 || b.is("my") || !is_word_start(about)))
           return sentence(about.substring(0, i) + why + about.substring(i), said);
@@ -758,10 +1090,11 @@ final class JapaneseGrammar
       }
     for (int i = Math.min(MAX_BEGINNING, t.length() - 1); i > 0; i--)
     {
-      Text before = BEGINNINGS.get(t.substring(0, i));
+      Text before = beginning(t.substring(0, i));
       if (before == null)
         continue;
-      if ((i == 1 && !before.is("my") && is_word_start(t)) || (said != 0 && t.startsWith("那么")))
+      if ((i == 1 && !before.is("my") && is_word_start(t) && !t.startsWith("一点也", 1)
+            && !t.startsWith("一点都", 1)) || (said != 0 && t.startsWith("那么")))
         continue; // 先生, 再见, 那家伙, 你那么做
       String rest = t.substring(i);
       // 我会来的: the person who talks goes there
@@ -802,13 +1135,24 @@ final class JapaneseGrammar
           return before.append((said & TOPIC) == 0 ? "は" : "").append((state != null)
               ? state.append("です") : conjugate(v, 'm').append("ます")).with_kind('d');
       }
+      if (t.startsWith("那就是") && i == 2)
+        continue;
+      if (rest.startsWith("就是") && i == 1 && "这那".indexOf(t.charAt(0)) != -1
+          && is_line(lookup(rest.substring(1))))
+        rest = rest.substring(1); // 那就是你的错
       if (t.charAt(0) == '那' && i == 1)
         for (String s : JapaneseRules.AFTER_THAT_IS)
           if (rest.startsWith(s) && (rest.length() > s.length() || s.length() > 2))
-            before = BEGINNINGS.get("那个");
+            before = beginning("那个");
       if (before.kind == 's' && (said & (LISTENER | SOMEONE | NOUN)) != 0
           && "这那".indexOf(t.charAt(0)) != -1)
         continue; // 你这个小偷
+      if (before.kind == 's' && "这那它".indexOf(t.charAt(0)) != -1)
+      {
+        Text given = given(t.substring(0, i), rest, said);
+        if (given != null)
+          return given;
+      }
       if (before.is("ys")
           && (FAMILY.containsKey(rest.substring(0, 1))
             || FAMILY.containsKey(rest.substring(0, Math.min(2, rest.length())))))
@@ -829,15 +1173,17 @@ final class JapaneseGrammar
         // 今年过年
         for (int j = Math.min(MAX_BEGINNING, rest.length() - 1); j > 0; j--)
         {
-          Text next = BEGINNINGS.get(rest.substring(0, j));
-          if (next == null || next.kind != 't')
+          Text next = beginning(rest.substring(0, j));
+          if (next == null || !(next.kind == 't' || is_clock(next)))
             continue;
-          before = before.append("の").append(next);
+          before = (is_clock(next) ? before_hour(before) : before.append("の")).append(next);
           rest = rest.substring(j);
           break;
         }
         now |= TIME;
-        if ((said & ADVERB) != 0)
+        if (is_clock(before))
+          now |= ADVERB; // 明天八点
+        else if ((said & ADVERB) != 0)
           before = with_ni(before); // 经常周末去爬山
         else if (rest.length() > 1 && rest.charAt(0) == '也')
         {
@@ -860,6 +1206,8 @@ final class JapaneseGrammar
         now |= LISTENER;
       else if (before.kind == 'x' && !before.writing.endsWith("、"))
         now |= ADVERB;
+      if (rest.equals("见") && (before.kind == 't' || is_clock(before)) && !is_past(t)) // 八点见
+        return (is_clock(before) ? before : at_time(before)).append(text("会[あ]いましょう", 'v'));
       if (before.asks)
         now |= ASKED;
       if (before.kind != 't' && before.kind != 'x' && (said & NOUN) != 0
@@ -880,6 +1228,9 @@ final class JapaneseGrammar
       Text r = needs_verb ? predicate(rest, now) : sentence(rest, now);
       if (r != null && needs_verb && (!r.is("vw") || r.writing.endsWith("知っています")))
         continue; // 再认识
+      if (r != null && before.kind == 'y' && r.kind == 'x' && (r.writing.endsWith("ば")
+            || r.writing.endsWith("ら")))
+        return r; // 你们愿意的话
       if (r != null && before.writing.endsWith("、") && (r.writing.startsWith("では、")
             || r.writing.startsWith("じゃあ、")))
         continue; // 所以就这样了
@@ -921,12 +1272,15 @@ final class JapaneseGrammar
         else if (before.kind == 't' && happens_once(r)
             && !JapaneseRules.TIMES_WITH_WA.contains(" " + before.writing + " "))
           before = at_time(before);
+        else if (wa && is_date(before) && r.kind == 'v')
+          before = before.append("に"); // 五月一号去日本
         else if (wa
             && !(before.writing.equals("今") && (r.kind == 'v' || r.writing.endsWith("ました"))
-              && !r.writing.endsWith("ません") && !r.writing.endsWith("ています")))
+              && !r.writing.endsWith("ません") && !r.writing.endsWith("ています")
+              && !r.writing.startsWith("だいぶ")))
           before = before.append("は");
         if (before.kind == 's' && "这那我你有".indexOf(t.charAt(0)) == -1 && !before.asks)
-          r = replace_end(r, OTHERS);
+          r = felt_by_others(r, rest);
         else if (r.kind == 'e'
             && (before.writing.equals("これは") || before.writing.equals("それは"))
             && rest.startsWith("有什么"))
@@ -969,6 +1323,11 @@ final class JapaneseGrammar
           before = text("どこが", 'x').asking(); // 哪里不一样
         if (before.writing.endsWith("、") && r.writing.startsWith(before.writing))
           return r; // 那就先这样吧
+        if (before.writing.startsWith("みんな") && r.writing.startsWith("みんな"))
+          return r; // 大家都一样
+        if ((before.writing.equals("ここは") || before.writing.equals("そこは")) && is_line(r)
+            && tells_what_is_there(r))
+          before = before.drop(1).append("には"); // 这里有很多
         if ((before.writing.equals("今は") && r.writing.startsWith("もう"))
             || (before.writing.startsWith("今") && r.writing.startsWith("そろそろ")))
           return r; // 你现在可以走了, 现在该走了
@@ -1006,7 +1365,7 @@ final class JapaneseGrammar
         : time.append(conjugate(v, 'm')).append(text("始[はじ]めました", 'v'));
     }
     boolean alone = action.length() == 0 || action.equals("了") || action.equals("吧");
-    if (time.writing.endsWith("時に") || time.writing.endsWith("半に")) // 八点
+    if (is_clock(time)) // 八点
     {
       if (alone)
         return null;
@@ -1056,13 +1415,27 @@ final class JapaneseGrammar
       || (s.endsWith("ません") && r.writing.startsWith("一緒に"));
   }
 
+  /** 明日の八時 but 午後三時 and 午前九時. */
+  static Text before_hour(Text time)
+  {
+    return time.writing.endsWith("午後") ? time
+      : time.writing.endsWith("午前中") ? time.drop(1, 3) : time.append("の");
+  }
+
   /** 周末: 週末に, 明天: 明日 */
   static Text at_time(Text time)
   {
     for (String s : JapaneseRules.TIMES_WITH_NI)
       if (time.writing.endsWith(s))
         return time.append("に");
-    return time.writing.equals("朝") ? time.append("に") : time;
+    return (time.writing.equals("朝") || is_date(time)) ? time.append("に") : time;
+  }
+
+  /** 五月一日, 十一月 but not 来月 */
+  static boolean is_date(Text t)
+  {
+    return t.writing.length() > 1 && (t.writing.endsWith("月") || t.writing.endsWith("日"))
+      && "一二三四五六七八九十".indexOf(t.writing.charAt(t.writing.length() - 2)) != -1;
   }
 
   /** Whether [r] starts with a noun followed by は which is also at the
@@ -1071,7 +1444,7 @@ final class JapaneseGrammar
   {
     for (int i = Math.min(4, rest.length() - 1); i > 0; i--)
     {
-      Text n = BEGINNINGS.containsKey(rest.substring(0, i)) ? null : noun(rest.substring(0, i));
+      Text n = is_beginning(rest.substring(0, i)) ? null : noun(rest.substring(0, i));
       if (n != null && r.writing.startsWith(n.writing + "は"))
         return true;
     }
@@ -1091,6 +1464,8 @@ final class JapaneseGrammar
   /** After どうして: 眠れません is 眠れないんです. */
   static Text explain(Text r)
   {
+    if (r.writing.endsWith("いです") && is_noun_with_i(r.drop(2)))
+      return r.drop(2).append("なんです").with_kind('d'); // 私のせいです
     Text t = r.writing.endsWith("ませんでした") ? r : replace_end(r, EXPLAINED);
     // What is before the ending, the form of the verb and what follows it
     String[] endings = { "ませんでした", "nなかったんです", "ません", "nないんです",
@@ -1106,8 +1481,9 @@ final class JapaneseGrammar
   static Text dictionary_form(Text t)
   {
     String w = t.writing;
-    if (w.endsWith("来") || w.endsWith("てき") || w.endsWith("でき") && w.length() > 2
-        && JapaneseRules.COMING.contains(" " + w.substring(w.length() - 3) + " "))
+    if (w.endsWith("来") || w.endsWith("てき") || w.endsWith("しっくりき") || w.endsWith("でき") && w.length() > 2
+        && JapaneseRules.COMING.contains(" " + w.substring(w.length() - 3) + " ")
+        && (w.length() < 4 || is_kanji(w.charAt(w.length() - 4)))) // Not もちろんでき
       return new Text(w.endsWith("来") ? w + "る" : w.substring(0, w.length() - 1) + "くる",
           t.reading.substring(0, t.reading.length() - 1) + "くる", 'k', t.asks);
     if (w.endsWith("し") && is_suru(w))
@@ -1147,7 +1523,7 @@ final class JapaneseGrammar
   {
     int you = Math.max(line.indexOf('你'), line.indexOf('您'));
     if (you == -1 || line.indexOf('你') != line.lastIndexOf('你')
-        || (you > 0 && !BEGINNINGS.containsKey(line.substring(0, you))))
+        || (you > 0 && !is_beginning(line.substring(0, you))))
       return r;
     String w = r.writing;
     String rest = without_start(line.substring(you + 1), "们");
@@ -1238,6 +1614,8 @@ final class JapaneseGrammar
       return r.append("ね");
     if (w.endsWith("です"))
     {
+      if (w.startsWith("もちろん"))
+        return r.append("よ");
       for (String s : JapaneseRules.FELT)
         if (w.endsWith(s + "です") || w.endsWith(s + "じゃないです")
             || w.endsWith(without_end(s, "い") + "くないです"))
@@ -1246,6 +1624,8 @@ final class JapaneseGrammar
     }
     if (rest.charAt(0) == '不' && CONDITIONS.containsKey(rest.substring(1)))
       return r.append("よ");
+    if (w.startsWith("もちろん"))
+      return r.append("よ"); // 你当然能
     Text e = explain(r);
     return (e == r) ? r : e.append("ね");
   }
@@ -1260,9 +1640,11 @@ final class JapaneseGrammar
   /** The subject is not one of the persons who talk. */
   static boolean starts_with_other(String t)
   {
+    if (t.length() > 0 && JapaneseNames.is_name(t.charAt(0)))
+      return true;
     for (int i = Math.min(MAX_BEGINNING, t.length() - 1); i > 0; i--)
     {
-      Text b = BEGINNINGS.get(t.substring(0, i));
+      Text b = beginning(t.substring(0, i));
       if (b != null)
         return b.kind == 's' && b.writing.endsWith("は");
     }
@@ -1278,6 +1660,19 @@ final class JapaneseGrammar
     for (int i = 0; i < table.length; i++)
       res[i] = text(table[i], 'x');
     return res;
+  }
+
+  /** 他想回家: 帰りたがっています. 他好怕 is about what he feels but 他很可怕 is
+      about how he looks. */
+  static Text felt_by_others(Text r, String said)
+  {
+    if (said.indexOf('怕') > 0 && !said.contains("可怕") && r.writing.endsWith("怖いです")
+        && !r.writing.endsWith("が怖いです"))
+      return r.drop(3).append("がっています");
+    for (String s : new String[]{ "好像", "似乎", "看样子", "看来", "看起来", "看上去" })
+      if (said.startsWith(s) && r.writing.endsWith("みたいです"))
+        return r; // 飲みたいです is what someone wants
+    return replace_end(r, OTHERS);
   }
 
   /** [endings] are what is replaced followed by the replacement. */
@@ -1300,7 +1695,7 @@ final class JapaneseGrammar
   {
     for (String s : JapaneseRules.CLAUSE_ENDINGS)
       if (t.startsWith(s) && (s.length() > 1 || t.length() == 1
-            || !(_dict.contains(t.substring(0, 2)) || BEGINNINGS.containsKey(t.substring(0, 2)))))
+            || !(contains(t.substring(0, 2)) || is_beginning(t.substring(0, 2)))))
         return true;
     return false;
   }
@@ -1309,9 +1704,9 @@ final class JapaneseGrammar
   {
     for (int i = Math.min(MAX_BEGINNING, t.length() - 1); i > 0; i--)
     {
-      Text b = BEGINNINGS.get(t.substring(0, i));
+      Text b = beginning(t.substring(0, i));
       if (b != null)
-        return b.kind == 't';
+        return b.kind == 't' || is_clock(b);
     }
     return false;
   }
@@ -1344,6 +1739,8 @@ final class JapaneseGrammar
   /** 違い and きれい end like 寒い but they are not conjugated like it. */
   static boolean is_noun_with_i(Text t)
   {
+    if (t.writing.endsWith("てみたい") || t.writing.endsWith("でみたい"))
+      return false; // 見てみたい
     for (String s : JapaneseRules.NOUNS_WITH_I)
       if (t.writing.endsWith(s))
         return true;
@@ -1352,7 +1749,7 @@ final class JapaneseGrammar
 
   static boolean is_person(String t)
   {
-    Text b = BEGINNINGS.get(t);
+    Text b = beginning(t);
     return b != null && b.is("mys");
   }
 
@@ -1377,7 +1774,8 @@ final class JapaneseGrammar
       // 警察局长, 马修, 冰蓝 are words and not sentences
       if (rest.length() == 1 && !_question && !subject.asks
           && "多少疼痛酸痒饿渴累困忙".indexOf(rest) == -1
-          && (adjective(rest) != null || !living || i == 1 || rest.equals("说"))
+          && (adjective(rest) != null || !living || (i == 1 && !JapaneseNames.is_name(zh))
+            || rest.equals("说"))
           && (said & ~BEGUN) == 0 && "这那".indexOf(t.charAt(0)) == -1
               && !JapaneseRules.DESCRIBED.contains(" " + zh + " "))
         continue;
@@ -1400,6 +1798,9 @@ final class JapaneseGrammar
         continue; // 心理治疗, 客户管理
       if (living && "我你".indexOf(rest.charAt(0)) != -1)
         continue; // 妈妈我爱你
+      Text given = (living || subject.asks) ? null : given(zh, rest, said);
+      if (given != null)
+        return given;
       // 作业写完了, 作业你写了吗
       if (!living && !subject.asks)
       {
@@ -1424,14 +1825,20 @@ final class JapaneseGrammar
       // 地铁上人太多了
       Text r =
           sentence(rest,
-          said | (place ? 0 : living ? NOUN : NOUN | THING) | TOPIC | NOT_YOU | (subject.asks
+          said | (place ? PLACE : living ? NOUN : NOUN | THING) | TOPIC | NOT_YOU | (subject.asks
             ? ASKED : 0));
       if (r == null || (r.kind == 'p' && !is_statement(r)))
         continue;
+      // 口袋里什么都没有
+      boolean nothing_there = place && is_line(r) && tells_what_is_there(r)
+        && r.writing.contains("何も");
       if (r.kind == 'p'
           && (r.writing.contains("がありま") || r.writing.startsWith("誰かいま")
-            || r.writing.startsWith("誰もいま"))) // 哪里有问题
+            || r.writing.startsWith("誰もいま")
+            || (place && tells_what_is_there(r)))) // 哪里有问题
         r = r.with_kind('e');
+      if (!living && r.kind == 'p' && subject.writing.endsWith("すべて") && r.writing.startsWith("全部"))
+        r = new Text(r.writing.substring(2), r.reading.substring(3), r.kind, r.asks); // 这一切都…
       Text word = lookup(zh);
       if (word != null && word.is("zs")
           && (r.kind == 'v' || (r.kind == 'p' && rest.endsWith("的"))))
@@ -1449,19 +1856,26 @@ final class JapaneseGrammar
         r = new Text(r.writing.replace("にいま", "にありま"),
             r.reading.replace("にいま", "にありま"), r.kind, r.asks);
       if (living && !subject.asks)
-        r = replace_end(r, OTHERS);
+        r = felt_by_others(r, rest);
       if (zh.endsWith("风") || zh.endsWith("雨")) // 风很大
         r = new Text(r.writing.replace("大き", "強"), r.reading.replace("おおき", "つよ"), r.kind,
             r.asks);
+      if (zh.endsWith("雪"))
+        r = new Text(r.writing.replace("大きい", "すごい"), r.reading.replace("おおきい", "すごい"),
+            r.kind, r.asks);
       for (String s : JapaneseRules.ROOMS)
         if (zh.endsWith(s)) // 房间很大
           r = new Text(r.writing.replace("大き", "広").replace("小さ", "狭"),
               r.reading.replace("おおき", "ひろ").replace("ちいさ", "せま"), r.kind, r.asks);
+      if (!living && !place && !subject.asks && !JapaneseRules.WARM_PLACES.contains(" " + zh + " ")) // 汤很热
+        r = new Text(r.writing.replace("暑", "熱"), r.reading, r.kind, r.asks);
+      if (place && r.kind == 'd') // 这里太黑了
+        r = new Text(r.writing.replace("黒", "暗"), r.reading.replace("くろ", "くら"), r.kind, r.asks);
       String particle = "は";
       if (subject.asks)
         particle = (place && r.kind == 'e') ? "に" : (place && r.is("vw")) ? "で" : "が";
       else if (r.kind == 'e' && (place || is_location(zh)))
-        particle = "に";
+        particle = (nothing_there) ? "には" : "に";
       else if (place && r.is("vw"))
         particle = "で";
       else if (rest.startsWith("离") && r.writing.contains("から"))
@@ -1473,15 +1887,30 @@ final class JapaneseGrammar
       else if ((said & TOPIC) != 0
           || (JapaneseRules.DESCRIBED.contains(" " + zh + " ") && rest.indexOf('是') == -1)
           || (r.kind == 'd' && is_amount(r))
+          || (r.kind == 'd' && !living && !place && r.writing.contains("すぎ")
+              && "这那".indexOf(zh.charAt(0)) == -1) // 风险太大
           || ((said & (NOT_YOU | LISTENER)) != 0 && !living && r.kind == 'd'
               && "是离就".indexOf(rest.charAt(0)) == -1 && !rest.startsWith("不是"))
-          || (r.kind == 'v' && rest.endsWith("了") && !r.asks)
-              || (JapaneseRules.NOTICED.contains(" " + rest + " ")
+          || (r.kind == 'v' && rest.endsWith("了") && !r.asks && !_question)
+              || (!_question && JapaneseRules.NOTICED.contains(" " + rest + " ")
               && "我你他她".indexOf(zh.charAt(0)) == -1 && !FAMILY.containsKey(zh)))
         particle = "が";
+      if (particle.equals("が") && living && !subject.asks && r.writing.indexOf('が') > 0
+          && r.writing.indexOf('を') == -1 && r.writing.indexOf('に') == -1)
+        particle = "は"; // 孩子发烧了: 子供は熱が出ました
       return subject.append(particle).append(r);
     }
     return null;
+  }
+
+  /** 有很多, 什么都没有 but not 没问题 */
+  static boolean tells_what_is_there(Text r)
+  {
+    String w = without_end(r.writing, "よ");
+    return (w.endsWith("あります") || w.endsWith("ありません") || w.endsWith("います")
+        || w.endsWith("いません")) && !w.endsWith("ています") && !w.endsWith("ていません")
+      && !w.contains("問題ありません") && !w.contains("間違いありません")
+      && !w.contains("関係ありません") && !w.contains("異常ありません") && w.indexOf('に') == -1;
   }
 
   /** 人很多: 人が多いです */
@@ -1497,7 +1926,8 @@ final class JapaneseGrammar
   boolean cuts_word(String t, int i)
   {
     return i > 0 && i < t.length() && "上下里外前后".indexOf(t.charAt(i - 1)) != -1
-        && _dict.contains(t.substring(i - 1, i + 1));
+        && contains(t.substring(i - 1, i + 1))
+        && !t.startsWith("下来", i) && !t.startsWith("下去", i) && !t.startsWith("下车", i);
   }
 
   /** Whether [r] can be said about a thing. */
@@ -1512,7 +1942,10 @@ final class JapaneseGrammar
   /** 让我加班: に残業するように言われました */
   Text told(String t)
   {
-    Text v = verb(without_end(t, "的"));
+    t = without_end(t, "的");
+    if (t.equals("告诉你") || t.equals("转告你"))
+      return text("からあなたに伝[つた]えるように言[い]われました", 'v');
+    Text v = (t.indexOf('你') != -1) ? null : verb(t);
     return (v == null || v.asks) ? null
       : text("に", 'x').append(v).append(text("ように言[い]われました", 'v'));
   }
@@ -1562,7 +1995,8 @@ final class JapaneseGrammar
         }
     int first = (t.charAt(0) == '先') ? 1 : 0;
     for (int i = first + 1; i < n - 1; i++)
-      if (t.charAt(i) == '再' && !_dict.contains(t.substring(i - 1, i + 1)))
+      if (t.charAt(i) == '再' && !contains(t.substring(i - 1, i + 1))
+          && !is_beginning(t.substring(first, i))) // 晚点再说
       {
         Text v = clause_verb(without_end(without_end(t.substring(first, i), "了"), "完"));
         Text r = (v == null) ? null : sentence(t.substring(i + 1), said | TIME);
@@ -1667,6 +2101,14 @@ final class JapaneseGrammar
       if (seen != null)
         return seen.append("が").append(text("見[み]えます", 'v'));
     }
+    int length = starts_with_amount(t);
+    if (length > 0 && length < n - 1 && t.charAt(length) == '没') // 两天没睡了
+    {
+      Text v = verb(without_end(without_start(t.substring(length + 1), "有"), "了"));
+      if (v != null && !v.asks)
+        return amount(t.substring(0, length)).append(conjugate(v, 't')).append("いません")
+          .with_kind('v');
+    }
     Text r = with_pattern(t, said, "van", null);
     if (r != null || _any)
       return r;
@@ -1751,6 +2193,8 @@ final class JapaneseGrammar
         && (t.charAt(0) == '在' && ((!_question && !v.asks && !here) || is_lasting(v))
           || v.writing.endsWith("住む")))
       return conjugate(v, 't').append("います").with_kind('v');
+    if (v != null && is_gift_for_me(v) && (said & (SOMEONE | NOUN)) == 0)
+      return v.drop(3).append("ください").with_kind('v'); // 再给我点时间
     if (v != null && favor(v) != null)
       return ((said & (SOMEONE | NOUN)) != 0 && !_line.startsWith("现在就"))
           ? conjugate(favor(v), 'm').append(t.charAt(0) == '教' ? "ます" : "ました").with_kind('v')
@@ -1814,6 +2258,8 @@ final class JapaneseGrammar
         return true;
     return ((t.startsWith("来") || t.startsWith("看")) && t.length() > 1
         && "这那我".indexOf(t.charAt(1)) != -1)
+      || (t.startsWith("把") && !t.endsWith("你") && !t.endsWith("您")) // 把钱给他
+      || ((t.startsWith("给他") || t.startsWith("给她")) && v.writing.endsWith("をあげる")) // 给他点时间
       || t.startsWith("来帮") || _end.startsWith("啊") || _end.startsWith("呀")
       || (v.writing.startsWith("あなたの")
           && "说用拿带关穿脱放举张闭写改交".indexOf(t.charAt(0)) != -1);
@@ -1833,7 +2279,9 @@ final class JapaneseGrammar
   Text with_pattern(String t, int said, String kinds, Text object)
   {
     String moved = (object == null) ? move_aspect(t) : t;
-    for (Pattern p : PATTERNS)
+    Pattern[] patterns = PATTERNS_BY_START.get(t.charAt(0));
+    patterns = (moved.charAt(0) != t.charAt(0)) ? PATTERNS : (patterns == null) ? PATTERNS_BY_START.get('\0') : patterns;
+    for (Pattern p : patterns)
     {
       if (kinds.indexOf(p.kind) == -1
           && !(kinds.equals("N") && p.kind == 'n' && p.prefix.length() == 0))
@@ -1851,8 +2299,10 @@ final class JapaneseGrammar
       if (p.kind == 'v' && p.prefix.endsWith("要") && s.length() > 1
           && "点些个杯份".indexOf(s.charAt(0)) != -1)
         continue; // 想要点钱
+      if (p.prefix.equals("想") && s.charAt(0) == '想')
+        continue; // 想想办法
       Text r = (p.kind == 'v') ? apply_to_verb(p, s, object, said)
-        : (p.kind == 'a') ? apply_to_adjective(p, s) : apply_to_noun(p, s);
+        : (p.kind == 'a') ? apply_to_adjective(p, s, said) : apply_to_noun(p, s);
       if (r != null && (said & (_question ? SOMEONE | NOUN : SOMEONE | NOUN | LISTENER)) != 0
           && (said & THING) == 0 && r.kind == 'e' && !r.asks
           && r.writing.endsWith("があります") && is_owned(s))
@@ -1872,17 +2322,22 @@ final class JapaneseGrammar
     return null;
   }
 
-  /** Whether the first character is not a part of a word: 要求, 得到. */
+  /** Whether the first character is not a part of a word: 要求, 得到. 想出去 is
+      not about 想出 because there is a word after 想. */
   boolean can_divide(String t)
   {
     if (t.length() < 3 || "不没别是有再".indexOf(t.charAt(0)) != -1)
       return true;
-    return !is_word_start(t.substring(0, 2));
+    return !is_word_start(t.substring(0, 2)) || is_word_start(t.substring(1));
   }
 
   Text apply_to_verb(Pattern p, String s, Text object, int said)
   {
     Text v;
+    if ((p.suffix.equals("的") && p.prefix.endsWith("是") && s.charAt(0) == '给') // 这是给妈妈的
+        || (p.command && p.suffix.startsWith("一下")
+            && (s.startsWith("给你") || s.startsWith("给大家")))) // 给你介绍一下
+      return null;
     if (object == null)
       v = verb(s);
     else
@@ -2000,7 +2455,25 @@ final class JapaneseGrammar
     // 你能来接我吗
     if (_question && p.form == 'c' && (said & NOT_YOU) == 0 && for_me(v) > 0)
       return conjugate(without_me(v), 't').append("もらえます").with_kind('v');
+    if (p.after.writing.startsWith("くれました") && v.writing.indexOf('が') != -1)
+      return null; // 公司给我发工资了
+    if (is_gift_for_me(v))
+    {
+      String after = p.after.writing;
+      if (after.startsWith("くれて")) // 谢谢你给我机会
+        return p.before.append(conjugate(v, 't')).append(after.substring(3)).with_kind('v');
+      if (after.startsWith("くださ") || after.startsWith("ましょう") || after.startsWith("もらえ")
+          || p.form == 'c')
+        return (p.form == 'n') ? null : p.before.append(v.drop(3)).append(after.startsWith("もらえ")
+            || (p.form == 'c' && _question) ? "もらえます" + (after.endsWith("か") ? "か" : "")
+            : "ください").with_kind('v'); // 给我个机会吧, 能给我钱吗
+    }
     Text favor = favor(v);
+    if (favor != null && p.prefix.equals("就") && p.after.writing.equals("ます")
+        && (said & (SOMEONE | NOUN | LISTENER)) == 0)
+      return favor.drop(3).append("ください").with_kind('v'); // 就打给我
+    if (favor != null && request && v.writing.startsWith("私に"))
+      v = without_me(v); // 快还给我
     // 谢谢你等我, 麻烦告诉我
     if (favor != null && p.form == 't'
         && (p.after.writing.startsWith("くれ") || p.after.writing.startsWith("いただけ")
@@ -2065,7 +2538,9 @@ final class JapaneseGrammar
       return conjugate(v, p.form).append(p.after).with_kind('v');
     if ((p.prefix.equals("会") || p.prefix.equals("不会")) && p.suffix.length() == 0
         && (s.length() > 1 || s.equals("做") || JapaneseRules.SHORT_SKILLS.indexOf(s) != -1)
-        && (JapaneseRules.SKILLS.indexOf(s.charAt(0)) != -1 || s.equals("走路"))
+        && s.indexOf('给') == -1 && !s.endsWith("电话")
+        && (JapaneseRules.SKILLS.indexOf(s.charAt(0)) != -1 || s.equals("走路")
+          || JapaneseRules.LEARNED_SKILLS.contains(" " + s + " "))
             && !(s.length() > 1 && s.charAt(0) == '做' && !v.writing.contains("作")))
       return potential(v).append((p.prefix.length() == 1) ? "ます" : "ません").with_kind('w');
     // 别忘了拿伞
@@ -2117,6 +2592,13 @@ final class JapaneseGrammar
         v.reading.substring(0, v.reading.length() - 2) + "もっていく", '5', v.asks);
   }
 
+  /** お金をくれる, 五分くれる, but not 待ってくれる. */
+  static boolean is_gift_for_me(Text v)
+  {
+    return v.writing.endsWith("くれる") && !v.writing.endsWith("てくれる")
+      && !v.writing.endsWith("でくれる");
+  }
+
   /** 告诉我, 等我: 教えてくれる, 待ってくれる. */
   static Text favor(Text v)
   {
@@ -2164,7 +2646,7 @@ final class JapaneseGrammar
     return false;
   }
 
-  Text apply_to_adjective(Pattern p, String s)
+  Text apply_to_adjective(Pattern p, String s, int said)
   {
     Text a = CONDITIONS.get(s);
     // 有点累: 疲れています
@@ -2174,7 +2656,9 @@ final class JapaneseGrammar
           ? (very ? a : p.before.append(a)).drop(1).append("ます").with_kind('d')
         : (p.form == 'n' && p.after.writing.equals("です"))
             ? p.before.append(a.drop(1)).append("ません").with_kind('d') : null;
-    a = adjective(s);
+    boolean body = (said & (SOMEONE | NOUN | LISTENER | NOT_YOU)) != 0
+      && (said & (THING | PLACE)) == 0;
+    a = body ? about_body(s, adjective(s)) : adjective(s);
     if (a == null || (s.charAt(0) == '不' && p.after.writing.startsWith("見え")))
       return null;
     if (very)
@@ -2183,12 +2667,22 @@ final class JapaneseGrammar
       return a.append(p.after).with_kind('d'); // 非常完美
     if (p.prefix.equals("多") && "远长高大快重深厚宽".contains(s))
       return text("どのくらい", 'x').append(a).append("です").with_kind('d').asking(); // 多远
-    if (p.after.writing.startsWith("すぎ") && is_negation(a.reading)) // 太无奈了
+    if (p.after.writing.startsWith("すぎ") // 太无奈了, 太神奇了
+        && (is_negation(a.reading)
+          || (p.prefix.equals("太") && JapaneseRules.EXCLAIMED.contains(" " + s + " "))))
       return p.before.append(text("本当[ほんとう]に", 'x')).append(a).append("です").with_kind('d');
     return p.apply(a, 'd');
   }
 
-  /** 他有车 */
+  /** A person who is 高 is 背が高い. */
+  static Text about_body(String zh, Text a)
+  {
+    return zh.equals("高") ? text("背[せ]が高[たか]い", 'i')
+      : zh.equals("矮") ? text("背[せ]が低[ひく]い", 'i')
+      : zh.equals("黑") ? text("肌[はだ]が黒[くろ]い", 'i')
+      : zh.equals("白") ? text("肌[はだ]が白[しろ]い", 'i') : a;
+  }
+
   /** Also 骗子 and 白痴. */
   static boolean is_person_like(String t)
   {
@@ -2198,6 +2692,7 @@ final class JapaneseGrammar
     return is_living(t);
   }
 
+  /** 他有车 */
   static boolean is_owned(String t)
   {
     if (is_living(t))
@@ -2210,6 +2705,10 @@ final class JapaneseGrammar
 
   Text apply_to_noun(Pattern p, String s)
   {
+    if (p.suffix.indexOf('得') == 1 && (is_person(s) || is_living(s)))
+      return null; // 你唱得真好
+    if (p.prefix.equals("给你") && verb(s) != null && (lookup(s) == null || !lookup(s).is("n")))
+      return null; // 给你打电话
     if (p.before.writing.endsWith("全部") && p.prefix.endsWith("是")
         && (is_person_like(s) || _line.startsWith("每")))
     {
@@ -2217,6 +2716,13 @@ final class JapaneseGrammar
       return (who == null) ? null : text(is_person_like(s) ? "みんな" : "",
           'x').append(who).append("です").with_kind('d');
     }
+    // 有二十个人, 我有一百块
+    Text many_people = (p.existence && p.prefix.endsWith("有") && p.suffix.length() == 0)
+        ? amount(s) : null;
+    if (many_people != null && !many_people.asks)
+      return many_people.writing.endsWith("人") ? many_people.append("います").with_kind('e')
+        : "元円ル".indexOf(many_people.writing.charAt(many_people.writing.length() - 1)) != -1
+          ? many_people.append("あります").with_kind('e') : null;
     // 需要两个小时
     if (amount(s) != null)
       return (p.after.writing.startsWith("が必要")
@@ -2243,6 +2749,10 @@ final class JapaneseGrammar
               false));
       return many;
     }
+    // 签证下来了 is not about what is below
+    if (p.suffix.startsWith("来") && s.length() > 1
+        && "上下进出回过起".indexOf(s.charAt(s.length() - 1)) != -1)
+      return null;
     // 没有电力的世界, 有你的地方
     if (is_with_or_without(p.prefix + s))
       return null;
@@ -2271,7 +2781,8 @@ final class JapaneseGrammar
       return text("誰[だれ]もいません", 'e');
     if (p.prefix.equals("有什么") && s.equals("东西"))
       return text("何[なに]があります", 'e').asking();
-    boolean at = p.after.writing.startsWith("に") && !p.after.writing.startsWith("に興味");
+    boolean at = p.after.writing.startsWith("に") && !p.after.writing.startsWith("に興味")
+        && !p.after.writing.startsWith("にあげる");
     Text n = at ? place(s) : noun(s);
     if (at && n != null && !n.asks && !is_location(s))
       return null;
@@ -2282,8 +2793,14 @@ final class JapaneseGrammar
       n = lookup(s);
       n = (n != null && n.kind == 'y') ? n.with_kind('n') : null;
     }
-    if (n == null)
+    if (n == null || (p.after.writing.startsWith("と言") && !JapaneseNames.is_name(s)))
       return null;
+    if (p.after.writing.startsWith("を家") && s.startsWith("我"))
+      return _line.startsWith("送") ? text("家[いえ]まで送[おく]ってください", 'd') : null;
+    if (!is_living(s) && (p.after.writing.startsWith("を家") || p.after.writing.startsWith("を探")))
+      return null;
+    if (p.before.writing.equals("これは") && JapaneseNames.is_name(s))
+      return text("こちらは", 'x').append(n).append("です").with_kind('d');
     if (p.after.writing.startsWith("をください") || p.after.writing.startsWith("が欲")
         || p.after.writing.startsWith("はいり"))
     {
@@ -2321,7 +2838,7 @@ final class JapaneseGrammar
       return text(p.after.writing.startsWith("が始") ? "始[はじ]まりました"
           : "もう終[お]わりました", 'v');
     // 昨天来了, 今天坏了: a time is not what came or broke
-    Text time = BEGINNINGS.get(s);
+    Text time = beginning(s);
     if (time != null && time.kind == 't'
         && (event || p.after.writing.equals("が来ました") || p.after.writing.equals("がなくなりました"))
         && !JapaneseRules.TIMES_LIKE_THINGS.contains(" " + s + " "))
@@ -2354,7 +2871,7 @@ final class JapaneseGrammar
     if (p.after.writing.equals("のです") && !is_living(s))
       return n.append("です").with_kind('d');
     // 现在在哪, 昨晚在哪里
-    Text when = BEGINNINGS.get(s);
+    Text when = beginning(s);
     if (when != null && when.kind == 't' && p.after.writing.equals("はどこですか"))
       return is_past(s) ? n.append("はどこにいましたか").with_kind('v')
         : n.append("どこですか").with_kind('d');
@@ -2444,6 +2961,8 @@ final class JapaneseGrammar
       String zh = t.substring(j);
       if (is_living(t.substring(i + 1, j)) && (zh.equals("大") || zh.equals("小")))
         a = zh.equals("大") ? text("年上[としうえ]", 'n') : text("年下[としした]", 'n');
+      else if (is_living(t.substring(i + 1, j)))
+        a = about_body(zh, a);
       Text r = other.append("より").append(a).append("です").with_kind('d');
       return (subject == null) ? r : subject.append("は").append(r);
     }
@@ -2507,14 +3026,38 @@ final class JapaneseGrammar
     if (t.equals("开始"))
       return _person ? text("始[はじ]める", '1') : text("始[はじ]まる", '5');
     r = lookup(t);
+    if (r == null && t.length() > 2 && t.length() < 5 && "个次顿趟".indexOf(t.charAt(1)) != -1)
+    {
+      Text v = lookup(t.substring(0, 1) + t.substring(2)); // 打个电话
+      if (v != null && v.is(VERB_KINDS))
+        return v;
+    }
     if (r != null && r.kind != 'p')
     {
       if (r.is("zy"))
         return r.append("する").with_kind('s');
       return r.is(VERB_KINDS) ? r : null;
     }
-    if (r == null && _dict.contains(t))
+    if (r == null && contains(t))
       return null;
+    r = t.startsWith("多") || t.startsWith("再多") ? _requests.longer(t) : null;
+    if (r == null)
+      r = _actions.come_and_do(t);
+    String short_bit = JapaneseActions.with_a_bit(t);
+    if (r == null && short_bit != t)
+      return verb(short_bit); // 看下邮件
+    int a_bit = t.indexOf("一下");
+    if (r == null && (a_bit == 1 || a_bit == 2) && a_bit + 2 < t.length()
+        && "吧吗了就再".indexOf(t.charAt(a_bit + 2)) == -1)
+      r = _actions.done_a_bit(t.substring(0, a_bit), t.substring(a_bit + 2)); // 查一下地图
+    if (r != null)
+      return r; // 想多睡一会儿
+    boolean again = t.startsWith("再给"); // 再给我五分钟
+    Text time = (t.charAt(0) == '给' || again) ? gift_of_time(t.substring(again ? 2 : 1)) : null;
+    if (time != null)
+      return again ? text("あと", 'x').append(time) : time;
+    if (t.charAt(0) == '给' && t.endsWith("次机会")) // 给我一次机会
+      return gift(t.substring(1).replace("一次机会", "机会").replace("次机会", "机会"));
     r = verb_with_object(t);
     if (r != null)
       return r;
@@ -2532,13 +3075,18 @@ final class JapaneseGrammar
     // 想早点睡
     for (int i = Math.min(MAX_BEGINNING, n - 1); i > 0; i--)
     {
-      Text adverb = BEGINNINGS.get(t.substring(0, i));
+      Text adverb = beginning(t.substring(0, i));
       Text v =
           (adverb == null || !adverb.is("tx") || is_past(t.substring(0, i))
-          || adverb.writing.endsWith("、") || adverb.writing.endsWith("時に")
-          || adverb.writing.endsWith("半に")) ? null : verb(t.substring(i));
+          || adverb.writing.endsWith("、") || is_clock(adverb)) ? null : verb(t.substring(i));
       if (v != null && adverb.writing.equals("どこで") && v.reading.startsWith("ちが"))
         adverb = text("どこが", 'x').asking(); // 哪里不一样
+      int me = (v == null) ? 0 : for_me(v);
+      if (me > 0) // 晚点打给我
+        return new Text(v.writing.substring(0, me), v.reading.substring(0, me == 2 ? 4 : 7), 'x',
+            false).append(with_ni(adverb)).append(without_me(v));
+      if (v != null && adverb.writing.equals("また") && v.writing.contains("チャンスをくれる"))
+        adverb = text("もう一度[いちど]", 'x'); // 再给我一次机会
       if (v != null && !v.writing.equals("知っている")) // 再认识
         return with_ni(adverb).append(v);
     }
@@ -2571,7 +3119,10 @@ final class JapaneseGrammar
       : (c == '给' || c == '对') ? "に"
       : (c == '和' || c == '跟' || c == '陪') ? "と"
       : (c == '从') ? "から" : null;
-    if (particle != null && !t.startsWith("给我"))
+    boolean for_me = t.startsWith("给我")
+        && !FAMILY.containsKey(t.substring(2, Math.min(3, n)))
+        && !is_living(t.substring(2, Math.min(4, n))); // 给我妈打电话
+    if (particle != null && !for_me)
       for (int i = n - 1; i > 1; i--)
       {
         if (cuts_word(t, i))
@@ -2591,8 +3142,10 @@ final class JapaneseGrammar
         if (living != ("给对和跟陪".indexOf(c) != -1) && !place.asks)
           continue;
         if ("在去来从".indexOf(c) != -1 && !place.asks && !is_location(t.substring(1, i))
-            && !(c == '从' && BEGINNINGS.containsKey(t.substring(1, i))))
+            && !(c == '从' && is_beginning(t.substring(1, i))))
           continue;
+        if (c == '给' && t.endsWith("洗澡") && i == n - 2)
+          return place.append(text("をお風呂[ふろ]に入[い]れる", '1'));
         Text v = (c == '从' && t.charAt(i) == '到') ? null : verb(t.substring(i)); // 从这里到车站
         if (c == '去' && v != null && v.reading.endsWith("まつ"))
           particle = "で"; // 去外面等
@@ -2613,15 +3166,161 @@ final class JapaneseGrammar
         if (c == '在' && v.writing.equals("旅行する"))
           particle = "を";
         for (String s : JapaneseRules.STAYING)
-          if (c == '在' && v.reading.endsWith(s))
+          if (c == '在' && v.reading.endsWith(s) && !v.reading.endsWith("やすむ"))
             particle = "に";
+        boolean you = c == '给' && is_you(t.substring(1, i));
+        if (c == '给' && (t.endsWith("开门") || t.endsWith("关门")) && i == n - 2) // 给你开门
+          v = t.endsWith("开门") ? text("ドアを開[あ]ける", '1') : text("ドアを閉[し]める", '1');
+        if (c == '给' && v.writing.equals("買い物をする")) // 给妈妈买东西
+          v = text("何[なに]か買[か]う", '5');
+        if (c == '给' && is_done_for(v))
+          v = conjugate(v, 't').append("あげる").with_kind('1');
+        else if (you && !ends_with(v, JapaneseRules.SENT))
+          you = false;
+        if (you) // 给你打电话
+          return v;
         return place.append(particle).append(v);
       }
+    Text given = (t.indexOf('给') == -1) ? null : giving(t);
+    if (given != null)
+      return given;
     if (t.startsWith("回家") && n > 2)
     {
       Text v = verb(t.substring(2));
       if (v != null && !is_motion(v))
         return text("家[いえ]に帰[かえ]って", 'x').append(v);
+    }
+    Text along = _terse.led(t);
+    if (along == null)
+      along = _plans.accompany(t);
+    return (along == null) ? _terse.one_after_another(t) : along;
+  }
+
+  /** 钥匙给我, 钱还没还给他: what is given comes first. */
+  Text given(String thing, String rest, int said)
+  {
+    int give = rest.indexOf('给');
+    if (give == -1 || give > 4 || thing.charAt(0) == '把')
+      return null;
+    if (give == 0 && is_you(rest.substring(1)))
+      return noun(thing).append("をどうぞ").with_kind('p');
+    for (int i = 0; i <= give; i++)
+      if (GIVEN.containsKey(rest.substring(i, give))
+          && JapaneseRules.BEFORE_GIVEN.contains(" " + rest.substring(0, i) + " "))
+        return sentence(rest.substring(0, i) + "把" + thing + rest.substring(i), said);
+    return null;
+  }
+
+  static boolean is_done_for(Text v)
+  {
+    for (String s : JapaneseRules.DONE_FOR)
+      if (v.reading.endsWith(s) || v.reading.equals(s.substring(1)))
+        return true;
+    return false;
+  }
+
+  static boolean is_you(String t) { return t.equals("你") || t.equals("您"); }
+
+  /** 打电话给他, 把钱还给他, 给他钱: 彼に電話する, 彼にお金を返す. */
+  Text giving(String t)
+  {
+    int i = t.lastIndexOf('给');
+    String who = t.substring(i + 1);
+    if (i == 0 && !is_living(who))
+      return gift(who);
+    Text person = (is_living(who) || who.equals("谁")
+          || JapaneseRules.RECEIVERS.contains(" " + who + " ")) ? noun(who) : null;
+    if (person == null)
+      return null;
+    boolean ba = t.charAt(0) == '把';
+    String before = t.substring(ba ? 1 : 0, i);
+    Text to = is_you(who) ? text("", 'x') : person;
+    for (int n = Math.min(2, before.length()); n >= 0; n--) // 还给他, 把钱还给他
+    {
+      String verb = before.substring(before.length() - n);
+      String object = before.substring(0, before.length() - n);
+      if (GIVEN.containsKey(verb) && ba == (object.length() > 0))
+      {
+        Text r = give(to, verb, object);
+        if (r != null)
+          return r;
+      }
+    }
+    boolean known = lookup(before) != null && before.charAt(0) != '借'; // 送礼物给妈妈
+    for (int n = 1; n <= 2 && n < before.length() && !ba && !known; n++) // 还钱给他
+    {
+      Text r = GIVEN.containsKey(before.substring(0, n)) && !is_living(before.substring(n))
+          ? give(to, before.substring(0, n), strip_quantity(before.substring(n))) : null;
+      if (r != null)
+        return r;
+    }
+    Text v = (ba || before.length() < 2
+          || (JapaneseRules.GIVEN_AFTER.indexOf(before.charAt(0)) == -1 && !known))
+        ? null : verb(before.substring(0, 1) + strip_quantity(before.substring(1)));
+    return (v == null || v.asks || v.writing.contains("に")) ? null
+      : (to.writing.length() == 0) ? v : to.append("に").append(v); // 写信给他
+  }
+
+  /** [object] may be empty. */
+  Text give(Text to, String verb, String object)
+  {
+    Text v = GIVEN_WITH.get(verb + object.substring(object.lastIndexOf('的') + 1));
+    v = (v == null || object.length() == 0) ? GIVEN.get(verb) : v;
+    boolean has_object = v.writing.startsWith("を");
+    Text what = (object.length() == 0) ? text("", 'x')
+        : (verb.equals("寄") && object.equals("东西")) ? text("荷物[にもつ]", 'n')
+        : object.equals("它") ? text("それ", 'n') : noun(object);
+    if (what == null || what.asks || (!has_object && object.length() > 0))
+      return null;
+    if (verb.equals("带") && to.writing.equals("私"))
+      v = text("を持[も]ってくる", 'k');
+    if (!has_object)
+      return (to.writing.length() > 0) ? to.append(v)
+        : verb.equals("打") ? text("電話[でんわ]する", 's') : text("あなた", 'n').append(v);
+    if (object.length() == 0)
+      v = new Text(v.writing.substring(1), v.reading.substring(1), v.kind, false);
+    return (to.writing.length() == 0) ? what.append(v) : to.append("に").append(what).append(v);
+  }
+
+  /** 给我五分钟, 给他一天时间. */
+  Text gift_of_time(String t)
+  {
+    String time = without_end(without_end(t, "的时间"), "时间");
+    for (int i = time.length() - 1; i > 0; i--)
+    {
+      String who = time.substring(0, i);
+      Text amount = is_living(who) ? amount(time.substring(i)) : null;
+      if (amount == null || amount.asks || "次遍".indexOf(t.charAt(t.length() - 1)) != -1)
+        continue;
+      Text person = noun(who);
+      return (person == null || person.asks) ? null
+        : who.startsWith("我") && who.length() < 3 ? amount.append("くれる").with_kind('1')
+        : is_you(who) ? amount.append("あげる").with_kind('1')
+        : person.append("に").append(amount).append("あげる").with_kind('1');
+    }
+    return null;
+  }
+
+  /** What comes after 给: 他钱, 妈妈一个苹果. */
+  Text gift(String t)
+  {
+    for (int i = t.length() - 1; i > 0; i--)
+    {
+      String who = t.substring(0, i);
+      String object = strip_quantity(t.substring(i));
+      Text what = (!is_living(who) || is_living(object)
+            || JapaneseRules.NOT_GIVEN.contains(" " + object + " ")
+            || (lookup(object) == null ? verb(object) != null : lookup(object).is("sz15kyiap")))
+          ? null : noun(object);
+      Text person = (what == null || what.asks) ? null : noun(who);
+      if (person == null)
+        continue;
+      if (object.equals("机会"))
+        what = text("チャンス", 'n');
+      if (who.equals("我") || who.equals("我们"))
+        return what.append(text("をくれる", '1'));
+      Text r = what.append(object.equals("钱") ? text("を渡[わた]す", '5') : text("をあげる", '1'));
+      return is_you(who) ? r : person.append("に").append(r);
     }
     return null;
   }
@@ -2653,8 +3352,9 @@ final class JapaneseGrammar
         String object = zh.substring(length);
         if (object.startsWith("的") && object.length() > 1)
           object = object.substring(1); // 看两个小时的电视
-        if (starts_with_adverb(t.substring(0, i)))
-          continue; // 每天睡几个小时
+        if (starts_with_adverb(t.substring(0, i))
+            || (t.charAt(i - 1) == '说' && !amount.writing.endsWith("回")))
+          continue; // 每天睡几个小时, 他说十五秒
         Text v = (object.length() == 0) ? verb(t.substring(0, i))
             : object_verb(t.substring(0, i), object);
         Text o = (object.length() == 0) ? null : noun(object);
@@ -2676,12 +3376,16 @@ final class JapaneseGrammar
           continue;
         if (t.substring(0, i).equals("走") && o == null)
           v = text("歩[ある]く", '5');
+        int me = for_me(v);
+        if (me > 0 && o == null) // 等我二十分钟
+          return v.drop(v.writing.length() - me, v.reading.length() - (me == 2 ? 4 : 7))
+            .append(amount).append(without_me(v));
         return (o == null) ? amount.append(v)
           : o.append(v.writing.substring(0,
                 1)).append(amount).append(new Text(v.writing.substring(1), v.reading.substring(1),
                 v.kind, false));
       }
-      if (is_quantity(zh))
+      if (is_quantity(zh) && !zh.endsWith("号线"))
         continue; // 住几晚
       if (t.charAt(0) == '问' && zh.endsWith("问题") && i == 1)
       {
@@ -2699,8 +3403,11 @@ final class JapaneseGrammar
           Text person = is_living(zh.substring(0, j)) ? noun(zh.substring(0, j)) : null;
           Text thing = (person == null || is_living(zh.substring(j))) ? null
               : noun(strip_quantity(zh.substring(j)));
-          Text give = (thing == null) ? null
+          Text give = (thing == null) ? null : t.startsWith("借") ? text("を貸[か]す", '5')
+              : t.startsWith("送") ? text("をあげる", '1')
               : object_verb(t.substring(0, i), strip_quantity(zh.substring(j)));
+          if (thing != null && t.startsWith("送我"))
+            return thing.append(text("をくれる", '1'));
           if (thing != null && give != null && !person.asks)
             return person.append("に").append(thing).append(give);
         }
@@ -2723,7 +3430,7 @@ final class JapaneseGrammar
       if (object == null)
         continue;
       if (JapaneseRules.NEED_PLACE.contains(" " + t.substring(0, i) + " ") && !object.asks
-          && !is_location(zh)
+          && !is_location(zh) && !zh.endsWith("号线")
           && !(t.charAt(0) == '去' && JapaneseRules.EVENTS_TO_GO.contains(" " + zh + " ")))
         continue;
       // 等你: 待つ
@@ -2758,6 +3465,8 @@ final class JapaneseGrammar
       for (String s : JapaneseRules.VEHICLES)
         if (object.endsWith(s))
           special = OBJECT_VERBS_WITH.get("坐车");
+    if (special == null && verb.startsWith("坐") && object.endsWith("号线"))
+      special = OBJECT_VERBS_WITH.get("坐车");
     if (special == null && verb.equals("做") && object.length() > 0
         && JapaneseRules.DISHES.indexOf(object.charAt(object.length() - 1)) != -1)
       special = OBJECT_VERBS_WITH.get("做菜");
@@ -2809,6 +3518,11 @@ final class JapaneseGrammar
     int n = t.length();
     if (n == 0)
       return null;
+    if (JapaneseNames.is_name(t))
+      return new Text(t, t, 'n', false);
+    Text number = contains(t) ? null : JapaneseNumbers.noun(t);
+    if (number != null)
+      return number;
     Text r = own ? FAMILY.get(t) : OTHER_FAMILY.get(t);
     if (r == null)
       r = NOUNS_IN_SENTENCES.get(t);
@@ -2827,12 +3541,12 @@ final class JapaneseGrammar
         r = null;
       if (r != null)
         r = r.with_kind('n');
-      else if (_dict.contains(t) && "这那哪".indexOf(t.charAt(0)) == -1)
+      else if (contains(t) && "这那哪".indexOf(t.charAt(0)) == -1)
         return null;
     }
     if (r != null)
       return r;
-    Text time = BEGINNINGS.get(t);
+    Text time = JapaneseNumbers.is_day(t) ? null : beginning(t);
     if (time != null && time.kind == 't')
       return time.with_kind('n');
     if (n == 1)
@@ -2841,10 +3555,25 @@ final class JapaneseGrammar
     int of = t.lastIndexOf('的');
     if (of > 0 && of < n - 1)
     {
+      Text old = JapaneseMessages.in_table(JapaneseRules.OLD_AND_NEW, t.substring(0, of), 'x');
+      Text now = (old == null) ? null : noun(t.substring(of + 1)); // 原来的公司, 刚买的手机
+      if (now != null && !now.asks)
+        return old.append(now);
+      if ("这那".indexOf(t.charAt(of + 1)) != -1 && of + 3 < n
+          && JapaneseRules.MEASURES.indexOf(t.charAt(of + 2)) != -1 && t.charAt(of + 2) != '种')
+        return noun(t.substring(0, of + 1) + t.substring(of + 3), own); // 昨天买的那本书
       if ("这那哪".indexOf(t.charAt(of + 1)) != -1
           || (t.endsWith("的话") && !is_person(t.substring(0, of))))
         return null;
       String zh = t.substring(0, of);
+      if (JapaneseRules.OUR_HOME.contains(" " + zh + " ")) // 我家的猫
+      {
+        Text ours = noun(t.substring(of + 1));
+        return (ours == null || ours.asks) ? null : text("うちの", 'x').append(ours);
+      }
+      Text which = _changes.of_when_noun(t); // 几点的飞机
+      if (which != null)
+        return which;
       if (is_with_or_without(t))
       {
         String what = without_start(without_start(zh, "没"), "有");
@@ -2883,34 +3612,56 @@ final class JapaneseGrammar
       Text b = noun(what_is, mine);
       if (b == null)
         return null;
+      if (what_is.equals("声音") && !is_living(zh) && noun(zh) != null)
+        b = text("音[おと]", 'n'); // 海浪的声音
       Text a = COLORS.get(zh);
       if (a != null)
         return a.append(b);
       a = noun(zh);
+      if (a == null && beginning(zh) != null && is_clock(beginning(zh)))
+        a = beginning(zh).drop(1); // 三点的飞机
       if (a != null)
         return a.append("の").append(b);
       if (zh.equals("亲爱"))
         return text("親愛[しんあい]なる", 'x').append(b);
       if (zh.equals("真") || zh.equals("假"))
         return text(zh.equals("真") ? "本物[ほんもの]の" : "偽物[にせもの]の", 'x').append(b);
-      a = attribute(zh);
+      a = attribute(zh, what_is);
       return (a == null) ? null : a.append(b);
     }
+    // 汤姆和杰瑞, 我和汤姆
+    for (int i = 1; i < n - 1; i++)
+      if ("和跟与".indexOf(t.charAt(i)) != -1 && is_living(t)
+          && (JapaneseNames.is_name(t.substring(0, i))
+            || JapaneseNames.is_name(t.substring(i + 1))))
+      {
+        Text a = is_living(t.substring(0, i)) ? noun(t.substring(0, i)) : null;
+        Text b = noun(t.substring(i + 1));
+        return (a == null || b == null || a.asks || b.asks) ? null : a.append("と").append(b);
+      }
     char c = t.charAt(0);
+    if (t.startsWith("我家") && n > 2 && is_living(t.substring(2))) // 我家猫
+    {
+      Text ours = noun(t.substring(2));
+      return (ours == null || ours.asks) ? null : text("うちの", 'x').append(ours);
+    }
     // 我朋友, 他妈妈
     for (int i = 1; i <= 2 && i < n; i++)
-      if (JapaneseRules.OWNERS.contains(" " + t.substring(0, i) + " ")
+      if (is_owner(t.substring(0, i))
           && !NOUNS_IN_SENTENCES.containsKey(t.substring(i))
           && "这那哪".indexOf(t.charAt(i)) == -1 && !(t.contains("他妈") && !t.contains("他妈妈"))
-          && (is_living(t.substring(i))
+          && !JapaneseNames.is_name(t.charAt(i))
+          && (is_living(t.substring(i)) || (n == 2 && FAMILY.containsKey(t.substring(1))) // 我妈
               || JapaneseRules.BELONGINGS.contains(" " + t.substring(i) + " ")))
       {
         boolean mine = c == '我';
         Text b = noun(t.substring(i), mine);
-        Text a = NOUNS_IN_SENTENCES.get(t.substring(0, i));
+        Text a = noun(t.substring(0, i));
         if (a != null && b != null)
           return (mine && FAMILY.containsKey(t.substring(i))) ? b : a.append("の").append(b);
       }
+    if (t.equals("哪家") || t.equals("哪一家"))
+      return text("どの店[みせ]", 'n').asking();
     // 这家店, 哪个房间, 什么颜色
     if (n > 2 && (c == '这' || c == '那' || c == '哪')
         && JapaneseRules.MEASURES.indexOf(t.charAt(1)) != -1
@@ -2946,12 +3697,12 @@ final class JapaneseGrammar
     }
     if (n > 2 && t.startsWith("什么"))
     {
-      Text b = noun(t.substring(2));
+      Text b = is_person(t.substring(2)) ? null : noun(t.substring(2));
       return (b == null || b.asks) ? null : text("どんな", 'x').append(b).asking();
     }
     // 新手机
     if ("新旧好老".indexOf(c) != -1
-        && (!is_word_start(t) || (n == 3 && !_dict.contains(t) && _dict.contains(t.substring(1)))))
+        && (!is_word_start(t) || (n == 3 && !contains(t) && contains(t.substring(1)))))
     {
       Text a = lookup(t.substring(0, 1));
       Text b = lookup(t.substring(1));
@@ -2963,7 +3714,7 @@ final class JapaneseGrammar
     {
       Text place = PLACES.get(t.substring(i));
       String zh = t.substring(0, i);
-      Text b = (place == null || BEGINNINGS.containsKey(zh)) ? null : noun(zh);
+      Text b = (place == null || is_beginning(zh)) ? null : noun(zh);
       if (b == null || b.asks || is_living(zh))
         continue;
       if (t.substring(i).equals("上") && JapaneseRules.NOT_ON.contains(" " + zh + " "))
@@ -2973,8 +3724,12 @@ final class JapaneseGrammar
       return t.substring(i).equals("上") && is_vehicle(zh) ? b.append(text("の中[なか]", 'n'))
           : b.append(place);
     }
+    String head_end = (n > 2 && n < 7 && !contains(t)) ? JapanesePlans.entry(JapaneseRules.HEADS, t.substring(n - 1)) : null;
+    Text about = (head_end == null) ? null : lookup(t.substring(0, n - 1));
+    if (about != null && about.is("nzl") && !is_beginning(t.substring(0, n - 1))) // 数学课, 手机店
+      return about.append(text(head_end, 'n'));
     // 手机屏幕, 泰国菜, 明天天气
-    for (int i = n - 1; i > 1 && !_dict.contains(t); i--)
+    for (int i = n - 1; i > 1 && !contains(t); i--)
     {
       String zh = t.substring(0, i);
       String head = t.substring(i);
@@ -2983,8 +3738,8 @@ final class JapaneseGrammar
         return a.append(text("料理[りょうり]", 'n'));
       if (zh.equals("职业") && is_living(head) && lookup(head) != null)
         return text("プロの", 'x').append(lookup(head)).with_kind('n');
-      Text date = BEGINNINGS.get(zh);
-      if (BEGINNINGS.containsKey(head))
+      Text date = beginning(zh);
+      if (is_beginning(head))
         continue;
       if (COLORS.containsKey(zh) && lookup(head) != null && lookup(head).is("nl") && i < n - 1)
         return COLORS.get(zh).append(lookup(head)).with_kind('n');
@@ -3027,27 +3782,28 @@ final class JapaneseGrammar
     return false;
   }
 
-  /** What is before 的 when it isn't a noun. */
-  Text attribute(String t)
+  /** What is before 的 and [described] when it isn't a noun. */
+  Text attribute(String t, String described)
   {
     Text a = adjective(t);
-    if (a == null && t.length() > 1 && (t.charAt(0) == '很' || t.charAt(0) == '最'))
+    if (a == null && t.length() > 1 && "很好最".indexOf(t.charAt(0)) != -1)
     {
       a = adjective(t.substring(1));
       if (a != null)
-        a = text((t.charAt(0) == '很') ? "とても" : "一番[いちばん]", 'x').append(a);
+        a = text((t.charAt(0) == '最') ? "一番[いちばん]" : "とても", 'x').append(a);
     }
     if (a != null)
       return JapaneseRules.WITH_NO.contains(" " + a.writing + " ") ? a.append("の")
           : a.writing.endsWith("同じ") ? a : conjugate(a, 'r');
     String subject = "";
     Text ja = null;
-    for (int i = Math.min(2, t.length() - 1); i > 0 && ja == null; i--)
-      if (is_person(t.substring(0, i)) && NOUNS_IN_SENTENCES.containsKey(t.substring(0, i)))
-      {
-        subject = t.substring(0, i);
-        ja = NOUNS_IN_SENTENCES.get(subject).append("が");
-      }
+    for (int i = Math.min(4, t.length() - 1); i > 0 && ja == null; i--) // 我妈做的菜
+    {
+      String who = t.substring(0, i);
+      ja = is_person(who) ? NOUNS_IN_SENTENCES.get(who) : is_living(who) ? noun(who) : null;
+      ja = (ja == null || ja.asks) ? null : ja.append("が");
+      subject = (ja == null) ? "" : who;
+    }
     t = t.substring(subject.length());
     Text r = null;
     if (t.equals("喜欢") || t.equals("最喜欢"))
@@ -3062,12 +3818,15 @@ final class JapaneseGrammar
       Text time = null;
       for (int i = Math.min(MAX_BEGINNING, t.length() - 1); i > 0 && time == null; i--)
       {
-        time = BEGINNINGS.get(t.substring(0, i));
+        time = beginning(t.substring(0, i));
         time = (time == null || !time.is("t")) ? null : time;
         if (time != null)
           t = t.substring(i);
       }
-      Text v = bare_verb(t);
+      Text v = t.equals("说") ? text("を言[い]っている", '1') // 你说的那家店
+        : is_living(described) ? null : object_verb(t, described); // 妈妈做的菜
+      v = (v == null || !v.writing.startsWith("を") || v.writing.equals("をする")) ? bare_verb(t)
+        : new Text(v.writing.substring(1), v.reading.substring(1), v.kind, false);
       r = (v == null) ? null : conjugate(v, 'a');
       if (r != null && time != null)
         r = time.append(r);
@@ -3106,8 +3865,8 @@ final class JapaneseGrammar
     if (o.length() > 2 && o.charAt(0) == '一')
       i = 1;
     if (o.length() > i + 1 && JapaneseRules.MEASURES.indexOf(o.charAt(i)) != -1 && !is_quantity(o)
-        && (!_dict.contains(o)
-          || (i == 1 && o.length() > 3 && (_dict.find(o) == null || _dict.find(o).kind == ' '))))
+        && (!contains(o)
+          || (i == 1 && o.length() > 3 && (find(o) == null || find(o).kind == ' '))))
       return o.substring(i + 1);
     return o;
   }
@@ -3118,6 +3877,13 @@ final class JapaneseGrammar
     int n = t.length();
     if (t.charAt(0) == '别' || t.startsWith("不要"))
       return t; // 别忘了带伞
+    int give = t.indexOf("给了");
+    if (give != -1 && is_living(t.substring(give + 2))) // 把它给了他
+      return t.substring(0, give + 1) + t.substring(give + 2) + "了";
+    if (n > 4 && t.charAt(1) == '了' && "给送借还教问".indexOf(t.charAt(0)) != -1)
+      for (int i = 3; i < n - 1 && i < 6; i++) // 送了我一本书
+        if (is_living(t.substring(2, i)) && noun(strip_quantity(t.substring(i))) != null)
+          return t.substring(0, 1) + t.substring(2) + "了";
     for (int i = 1; i < n - 1; i++)
     {
       char c = t.charAt(i);
@@ -3149,6 +3915,8 @@ final class JapaneseGrammar
           after = after.substring(1);
         if (amount(after) != null && !many) // 等了你一个小时
           return t.substring(0, i) + after + object + aspect;
+        if (after.length() > 1 && after.charAt(0) == '给' && is_living(after.substring(1)))
+          return t.substring(0, i) + object + after + aspect; // 买了礼物给妈妈
         return t.substring(0, i) + object + aspect + after;
       }
       return t;
@@ -3160,7 +3928,11 @@ final class JapaneseGrammar
   {
     if (noun.length() == 3 && JapaneseRules.NUMBERS.indexOf(noun.charAt(0)) != -1)
       noun = noun.substring(2); // 三只鸡
-    if (JapaneseRules.LIVING_WORDS.contains(" " + noun + " "))
+    if (noun.length() == 2 && "我你您他她".indexOf(noun.charAt(0)) != -1
+        && FAMILY.containsKey(noun.substring(1)))
+      return true; // 我妈
+    if (JapaneseRules.LIVING_WORDS.contains(" " + noun + " ")
+        || (noun.length() > 0 && JapaneseNames.is_name(noun.charAt(noun.length() - 1))))
       return true;
     for (String s : JapaneseRules.NOT_LIVING) // 吉他
       if (noun.endsWith(s))
@@ -3175,8 +3947,10 @@ final class JapaneseGrammar
 
   static boolean is_place(String t)
   {
-    if (BEGINNINGS.containsKey(t))
+    if (is_beginning(t))
       return false;
+    if (t.endsWith("楼") && JapaneseNumbers.noun(t) != null)
+      return true;
     for (String s : JapaneseRules.HERE)
       if (t.endsWith(s))
         return true;
@@ -3188,8 +3962,22 @@ final class JapaneseGrammar
 
   Text lookup(String t)
   {
-    JapaneseDictionary.Word w = _dict.find(t);
+    JapaneseDictionary.Word w = find(t);
     return (w == null) ? null : new Text(w.writing, w.reading, w.kind, false);
+  }
+
+  /** The phrases are ignored because the rules translate them too and also what
+      is around them: 很高 in 你弟弟很高啊. */
+  JapaneseDictionary.Word find(String t)
+  {
+    JapaneseDictionary.Word w = _dict.find(t);
+    return (w == null || w.kind == 'c') ? null : w;
+  }
+
+  boolean contains(String t)
+  {
+    JapaneseDictionary.Word w = _dict.find(t);
+    return (w == null) ? _dict.contains(t) : w.kind != 'c';
   }
 
   /** The forms are explained in [JapaneseRules.VERBS]. Returns [null] if this
@@ -3346,6 +4134,24 @@ final class JapaneseGrammar
     return l.toArray(new Pattern[l.size()]);
   }
 
+  static Map<Character, Pattern[]> patterns_by_start()
+  {
+    Map<Character, Pattern[]> r = new HashMap<Character, Pattern[]>();
+    r.put('\0', null);
+    for (Pattern p : PATTERNS)
+      if (p.prefix.length() > 0)
+        r.put(p.prefix.charAt(0), null);
+    for (Map.Entry<Character, Pattern[]> e : r.entrySet())
+    {
+      List<Pattern> l = new ArrayList<Pattern>();
+      for (Pattern p : PATTERNS)
+        if (p.prefix.length() == 0 || p.prefix.charAt(0) == e.getKey())
+          l.add(p);
+      e.setValue(l.toArray(new Pattern[l.size()]));
+    }
+    return r;
+  }
+
   static void add(Map<String, Text> dst, String[] table, char kind)
   {
     for (int i = 0; i < table.length; i += 2)
@@ -3369,9 +4175,56 @@ final class JapaneseGrammar
     return res;
   }
 
+  /** Without empty parts at the end, like [String.split], which is slow. */
   static List<String> split(String s, char sep)
   {
-    return Arrays.asList(s.split("[" + sep + "]"));
+    List<String> r = new ArrayList<String>();
+    int start = 0;
+    for (int i = s.indexOf(sep); i != -1; i = s.indexOf(sep, start))
+    {
+      r.add(s.substring(start, i));
+      start = i + 1;
+    }
+    r.add(s.substring(start));
+    while (start > 0 && r.size() > 0 && r.get(r.size() - 1).length() == 0)
+      r.remove(r.size() - 1);
+    return r;
+  }
+
+  /** What has the same translation in a table, 手机|电话. They are asked for again
+      and again. */
+  static String[] names(String row)
+  {
+    String[] r = NAMES.get(row);
+    if (r == null)
+    {
+      List<String> names = split(row, '|');
+      r = names.toArray(new String[names.size()]);
+      NAMES.put(row, r);
+    }
+    return r;
+  }
+
+  /** Whether [word] is one of these. */
+  static boolean is_named(String row, String word)
+  {
+    int n = word.length();
+    if (n == 0)
+      return row.length() == 0 || row.charAt(0) == '|';
+    for (int i = row.indexOf(word); i != -1; i = row.indexOf(word, i + 1))
+      if ((i == 0 || row.charAt(i - 1) == '|') && (i + n == row.length() || row.charAt(i + n) == '|'))
+        return true;
+    return false;
+  }
+
+  static Map<String, Text> with_objects(String[] t)
+  {
+    Map<String, Text> r = new HashMap<String, Text>();
+    for (int i = 0; i < t.length; i += 3)
+      for (String verb : split(t[i], '|'))
+        for (String object : split(t[i + 1], ' '))
+          r.put(verb + object, verb_entry(t[i + 2]));
+    return r;
   }
 
   /** The last character is the kind. */

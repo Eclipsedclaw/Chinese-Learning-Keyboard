@@ -34,7 +34,7 @@ public class PinyinDecoderTest
 
   static PinyinDecoder.Result decode(String input, List<String> syllables)
   {
-    return new PinyinDecoder(dict(), null).decode(input, syllables,
+    return new PinyinDecoder(dict(), null, null).decode(input, syllables,
         PinyinDictionary.NO_WORD);
   }
 
@@ -244,6 +244,208 @@ public class PinyinDecoderTest
     assertEquals("lüe", pinyin("lue", "略"));
     // Not entirely converted
     assertNull(decode("nihaovv").candidates.get(0).pinyin());
+  }
+
+  static PinyinDecoder.Result decode_english(String input,
+      LearnedEnglish learned)
+  {
+    return new PinyinDecoder(dict(), null,
+        new EnglishWords(EnglishWordsTest.dict(), learned))
+      .decode(input, Collections.<String>emptyList(), PinyinDictionary.NO_WORD);
+  }
+
+  /** The first candidates. */
+  static String english(String input, int count)
+  {
+    List<String> l = new ArrayList<String>();
+    for (PinyinDecoder.Candidate c : decode_english(input, null).candidates)
+      if (l.size() < count)
+        l.add(c.text);
+    return String.join(" | ", l);
+  }
+
+  /** What doesn't make sense in Chinese. */
+  @Test
+  public void english_words()
+  {
+    assertEquals("hello", english("43556", 1));
+    PinyinDecoder.Result r = decode_english("43556", null);
+    PinyinDecoder.Candidate c = r.candidates.get(0);
+    assertEquals("hello", r.reading);
+    assertEquals("hello", r.letters);
+    assertEquals(5, c.length);
+    assertArrayEquals(new int[]{ PinyinDictionary.ENGLISH_WORD }, c.words);
+    assertEquals("[hello]", c.english.toString());
+    assertNull(c.pinyin());
+    // Syllables are still chosen in Pinyin
+    assertTrue(choices(r).containsAll(Arrays.asList("ge", "he")));
+    assertEquals("thank you", english("84265968", 1));
+  }
+
+  /** Chinese words come first. */
+  @Test
+  public void english_after_chinese()
+  {
+    assertEquals("那么 | 矛盾 | 南方 | name | 南非", english("6263", 5));
+    assertEquals("那么", decode_english("6263", null).candidates.get(0).text);
+    assertEquals("na me", decode_english("6263", null).reading);
+    LearnedEnglish l = new LearnedEnglish();
+    // Typed on an other layout
+    l.learn("name", false, 20);
+    assertEquals("name", decode_english("6263", l).candidates.get(3).text);
+    // Chosen in place of Chinese. What is usually typed stays the first.
+    for (int i = 0; i < 50; i++)
+    {
+      l.learn("name", true, 1);
+      assertEquals("那么", decode_english("6263", l).candidates.get(0).text);
+      assertEquals("name", decode_english("6263", l).candidates.get(1).text);
+    }
+  }
+
+  /** Without the English words, the candidates are the same as if there was no
+      English dictionary. */
+  @Test
+  public void english_doesnt_change_chinese()
+  {
+    LearnedEnglish l = new LearnedEnglish();
+    l.learn("good", true, 10);
+    l.learn("name", true, 10);
+    for (String s : new String[]{ "2", "43", "64", "435", "466", "6263", "4663",
+      "43556", "64426", "94664486", "96966", "5683", "7376", "8378", "2253",
+      "96736", "73763", "4355664426", "6442643556", "646484264338464",
+      "94664486736", "3434", "46639675", "x4'26", "436'64", "7883686",
+      "96946826546443654824", "hello", "nihao" })
+    {
+      List<String> chinese = new ArrayList<String>();
+      for (PinyinDecoder.Candidate c : decode_english(s, l).candidates)
+        if (c.english.size() == 0)
+          chinese.add(c.text);
+        else
+          assertTrue(c.text, c.length >= EnglishWords.MIN_LENGTH);
+      assertEquals(s, texts(s), chinese);
+    }
+  }
+
+  /** There is always something in Chinese between them. */
+  @Test
+  public void english_is_spread()
+  {
+    for (String s : new String[]{ "6463", "2253", "729", "269", "627", "7867",
+      "7243", "5433" })
+    {
+      List<PinyinDecoder.Candidate> l = decode_english(s, null).candidates;
+      assertEquals(s, 0, l.get(0).english.size());
+      int chinese = 0;
+      int english = 0;
+      int total = 0;
+      for (PinyinDecoder.Candidate c : l)
+      {
+        if (c.length < s.length())
+          break;
+        if (c.english.size() == 0)
+        {
+          if (english > 0)
+            chinese = 0;
+          english = 0;
+          chinese++;
+          continue;
+        }
+        if (english == 0)
+          assertTrue(s, chinese >= (total == 0
+                ? PinyinDecoder.CHINESE_BEFORE_ENGLISH
+                : PinyinDecoder.CHINESE_BETWEEN_ENGLISH));
+        english++;
+        total++;
+        assertTrue(s, english <= PinyinDecoder.MAX_ENGLISH_TOGETHER);
+      }
+      assertTrue(s, total > 0);
+    }
+  }
+
+  @Test
+  public void english_in_a_sentence()
+  {
+    assertEquals("你好hello", english("6442643556", 1));
+    PinyinDecoder.Result r = decode_english("6442643556", null);
+    assertEquals("ni hao hello", r.reading);
+    assertEquals("nihaohello", r.letters);
+    assertEquals("hello你好", english("4355664426", 1));
+    r = decode_english("4355664426", null);
+    assertEquals("hello ni hao", r.reading);
+    assertEquals("hellonihao", r.letters);
+    // Consecutive English words are separated
+    assertEquals("hello world", english("4355696753", 1));
+    r = decode_english("4355696753", null);
+    assertEquals("hello world", r.reading);
+    assertEquals("hello world", r.letters);
+    assertEquals("明天meeting", english("646484266338464", 1));
+    assertEquals("我喜欢Python", english("96944826" + "798466", 1));
+    // The beginning of a sentence can be chosen on its own
+    boolean found = false;
+    for (PinyinDecoder.Candidate c
+        : decode_english("4355664426", null).candidates)
+      if (c.text.equals("hello"))
+      {
+        assertEquals(5, c.length);
+        found = true;
+      }
+    assertTrue(found);
+  }
+
+  @Test
+  public void english_and_separators()
+  {
+    PinyinDecoder.Result r = decode_english("43556'64426", null);
+    assertEquals("hello你好", r.candidates.get(0).text);
+    assertEquals("hello ni hao", r.reading);
+    assertEquals("hello'nihao", r.letters);
+    r = decode_english("43556'", null);
+    assertEquals("hello", r.candidates.get(0).text);
+    assertEquals(6, r.candidates.get(0).length);
+    assertEquals("hello'", r.letters);
+    for (PinyinDecoder.Candidate c
+        : decode_english("435'56", null).candidates)
+      assertNotEquals("hello", c.text);
+  }
+
+  /** Words are completed when it can't be Pinyin. */
+  @Test
+  public void english_completed()
+  {
+    PinyinDecoder.Result r = decode_english("4663967", null);
+    assertEquals("homework", r.candidates.get(0).text);
+    assertEquals(7, r.candidates.get(0).length);
+    assertEquals("homewor", r.reading);
+    assertEquals("homewor", r.letters);
+    // 破案
+    for (PinyinDecoder.Candidate c : decode_english("7626", null).candidates)
+      assertNotEquals("robot", c.text);
+    assertEquals("robot", english("76268", 1));
+  }
+
+  /** Only when typing with the keys of a phone. */
+  @Test
+  public void english_with_letters()
+  {
+    for (String s : new String[]{ "hello", "name", "app", "xi'an" })
+      assertEquals(String.join(" | ", texts(s)),
+          english(s, Integer.MAX_VALUE));
+    // When the first syllable is chosen and not the others
+    PinyinDecoder.Result r = new PinyinDecoder(dict(), null,
+        new EnglishWords(EnglishWordsTest.dict(), null))
+      .decode("ni43556", Arrays.asList("ni"), PinyinDictionary.NO_WORD);
+    assertEquals("你hello", r.candidates.get(0).text);
+  }
+
+  @Test
+  public void is_pinyin()
+  {
+    for (String s : new String[]{ "nihao", "xian", "xi'an", "xi'an'", "a", "lue",
+      "zhuangshuang", "" })
+      assertTrue(s, dict().is_pinyin(s));
+    for (String s : new String[]{ "hello", "wom", "zg", "nih'ao", "don't", "v",
+      "nihaoo1", "Nihao" })
+      assertFalse(s, dict().is_pinyin(s));
   }
 
   @Test

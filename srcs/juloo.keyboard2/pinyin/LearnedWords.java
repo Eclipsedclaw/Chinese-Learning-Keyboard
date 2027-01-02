@@ -22,7 +22,7 @@ import java.util.Map;
     Words are designated by their ID in [PinyinDictionary]. This is modified and
     read from the main thread. [write] can be called from an other thread. This
     doesn't depend on Android. */
-public final class LearnedWords
+public final class LearnedWords implements LearnedData
 {
   static final String HEADER = "unexpected-keyboard learned pinyin words 2";
 
@@ -129,6 +129,7 @@ public final class LearnedWords
       forget_rare_phrases();
   }
 
+  @Override
   public synchronized void clear()
   {
     _words.clear();
@@ -138,6 +139,7 @@ public final class LearnedWords
     _modified = true;
   }
 
+  @Override
   public synchronized boolean is_modified() { return _modified; }
 
   public int count(int word) { return count(_words.get(word)); }
@@ -201,7 +203,7 @@ public final class LearnedWords
 
   boolean is_learned(int word)
   {
-    return word != PinyinDictionary.NO_WORD
+    return PinyinDictionary.is_word(word)
       && _rows[PinyinDictionary.word_length(word)]
         .get(PinyinDictionary.word_row(word));
   }
@@ -353,6 +355,7 @@ public final class LearnedWords
       they were last used. Words are not designated by their ID, which is not
       the same in every version of the dictionary. Pairs refer to words by their
       position in the file. */
+  @Override
   public synchronized void write(Appendable out) throws IOException
   {
     out.append(HEADER).append('\n');
@@ -392,6 +395,7 @@ public final class LearnedWords
 
   /** Add what was written by [write]. Words that are no longer in the
       dictionary and lines that can't be understood are ignored. */
+  @Override
   public synchronized void read(BufferedReader in) throws IOException
   {
     if (!HEADER.equals(in.readLine()))

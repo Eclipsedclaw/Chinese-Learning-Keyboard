@@ -15,7 +15,6 @@ public final class PinyinComposer
   /** Avoid slowing down as the input gets longer. That's around 20 Chinese
       characters. */
   static final int MAX_LENGTH = 64;
-  static final int[] NO_WORDS = new int[0];
 
   /** What can be entered when a candidate is chosen. */
   public static enum Form
@@ -31,6 +30,9 @@ public final class PinyinComposer
   PinyinDictionary _dict = null;
   /** Might be [null]. */
   LearnedWords _learned = null;
+  /** Might be [null]. */
+  EnglishWords _english = null;
+  boolean _should_learn_english = false;
   /** [null] if [_dict] is [null]. */
   PinyinDecoder _decoder = null;
   /** Letters and digits that are not converted yet. */
@@ -46,8 +48,13 @@ public final class PinyinComposer
   PinyinDecoder.Result _result = null;
   /** What was entered so far, before what is being typed. */
   final TypedText _typed = new TypedText();
-  /** See [entered_words]. */
-  int[] _entered = NO_WORDS;
+  /** See [entered]. */
+  PinyinDecoder.Candidate _entered = null;
+  /** The English word that was just entered. [null] after something else is typed
+      or if nothing is learned. */
+  String _entered_english = null;
+  /** Number of characters that were deleted from it. */
+  int _deleted_english = 0;
 
   public void set_dictionary(PinyinDictionary dict)
   {
@@ -67,9 +74,21 @@ public final class PinyinComposer
     refresh_decoder();
   }
 
+  /** Set the English words that are proposed when typing with digits and whether
+      to learn from those that are chosen. [english] might be [null]. */
+  public void set_english(EnglishWords english, boolean should_learn)
+  {
+    _should_learn_english = should_learn;
+    if (english == _english)
+      return;
+    _english = english;
+    refresh_decoder();
+  }
+
   void refresh_decoder()
   {
-    _decoder = (_dict == null) ? null : new PinyinDecoder(_dict, _learned);
+    _decoder = (_dict == null) ? null :
+      new PinyinDecoder(_dict, _learned, _english);
     _result = null;
   }
 
@@ -91,7 +110,8 @@ public final class PinyinComposer
   {
     if (_input.length() >= MAX_LENGTH)
       return;
-    _entered = NO_WORDS;
+    _entered = null;
+    _entered_english = null;
     _input.append(c);
     changed(null);
   }
@@ -145,8 +165,19 @@ public final class PinyinComposer
     return chosen_text(result().letters);
   }
 
-  /** The words that were just entered. Empty after something else is typed. */
-  public int[] entered_words() { return _entered; }
+  /** Whether what will be entered starts with an English word if the best
+      candidate is chosen. */
+  public boolean starts_with_english()
+  {
+    PinyinDecoder.Candidate first = (_choices.size() > 0) ?
+      _choices.get(0).candidate :
+      (candidates().size() > 0) ? candidates().get(0) : null;
+    return first != null && first.words[0] == PinyinDictionary.ENGLISH_WORD;
+  }
+
+  /** The candidates that were just entered, as a single one. Its text is in
+      Chinese, see [Form]. [null] after something else is typed. */
+  public PinyinDecoder.Candidate entered() { return _entered; }
 
   /** Choose a candidate. Returns the text to commit if the entire input is
       converted. Returns [null] if there's more to convert. [c] must come from
@@ -198,31 +229,64 @@ public final class PinyinComposer
 
   public void reset()
   {
-    _entered = NO_WORDS;
+    _entered = null;
     clear();
     text_changed();
   }
 
+  /** Must be called before [reset] when the letters are entered without converting
+      them, which is a way to type English. */
+  public void letters_entered()
+  {
+    String text = raw_text();
+    if (_dict != null && !_dict.is_pinyin(text))
+      learn_english(text, 1);
+  }
+
   /** Must be called when the character before the cursor is deleted while not
       composing. */
-  public void character_deleted() { _typed.backspace(); }
+  public void character_deleted()
+  {
+    _typed.backspace();
+    if (_entered_english != null
+        && ++_deleted_english == _entered_english.length())
+    {
+      // That was not what the user wanted
+      learn_english(_entered_english, -1);
+      _entered_english = null;
+    }
+  }
 
   /** Must be called when the text before the cursor changes for an other reason
       or when the cursor moves. What is typed next is not the continuation of
       what was typed before. */
-  public void text_changed() { _typed.clear(); }
+  public void text_changed()
+  {
+    _typed.clear();
+    _entered_english = null;
+  }
+
+  void learn_english(String word, int times)
+  {
+    if (_english != null && _should_learn_english)
+      _english.learn(word, true, times);
+  }
 
   /** The entire input is converted. Returns the text to commit. */
   String enter_choices()
   {
     String text = chosen_text("");
+    StringBuilder chinese = new StringBuilder();
     List<int[]> words = new ArrayList<int[]>();
+    List<String> english = new ArrayList<String>();
     boolean all_first = true;
     boolean is_chinese = true;
     boolean has_pinyin = false;
     for (Choice c : _choices)
     {
+      append(chinese, c.candidate.text);
       words.add(c.candidate.words);
+      english.addAll(c.candidate.english);
       all_first = all_first && c.is_first;
       is_chinese = is_chinese && c.form == Form.CHINESE;
       has_pinyin = has_pinyin || c.form == Form.PINYIN;
@@ -233,7 +297,15 @@ public final class PinyinComposer
     // The words are not what is before the cursor
     if (!is_chinese)
       _typed.clear();
-    _entered = TypedText.concat(words);
+    for (String w : english)
+      learn_english(w, 1);
+    int[] all = TypedText.concat(words);
+    _entered = new PinyinDecoder.Candidate(chinese.toString(), 0, all, english,
+        _dict);
+    _entered_english =
+      (all[all.length - 1] == PinyinDictionary.ENGLISH_WORD) ?
+      english.get(english.size() - 1) : null;
+    _deleted_english = 0;
     clear();
     return text;
   }
@@ -284,7 +356,7 @@ public final class PinyinComposer
     b.append(text);
   }
 
-  static boolean is_latin(char c)
+  public static boolean is_latin(char c)
   {
     return Character.isLetter(c) && c <= 'ü';
   }
@@ -327,7 +399,7 @@ public final class PinyinComposer
     return b.toString();
   }
 
-  /** The word before [_input] or [NO_WORD]. */
+  /** The word before [_input] or a value that doesn't designate a word. */
   int previous_word()
   {
     if (_choices.size() == 0)

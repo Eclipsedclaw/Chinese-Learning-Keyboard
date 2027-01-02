@@ -22,7 +22,8 @@
 
 - **Pinyin with 9 keys** (九键拼音) or with all of the letters, for simplified Chinese.
 - **It learns** the words and phrases that you type and proposes them first the next time.
-- **Japanese translations** of words and short sentences. Those that start with `≈` are made with simple rules and are sometimes wrong.
+- **Japanese translations** of more than 50,000 words and everyday sentences. Those that start with `≈` are made with simple rules and are sometimes wrong.
+- **English words** without switching: with the 9 keys, `43556` also offers *hello*.
 - **Private**: everything is done on the phone. The app is not allowed to access the Internet.
 
 ## Install
@@ -43,8 +44,9 @@ It works on Android 5 and later. To update, install the new version over the old
 | Choose which Pinyin you mean with the 9 keys | Tap it in the list on the left. Slide the list to see more. |
 | See all of the candidates | Tap `∧` at the end of the candidates or drag them up |
 | Enter a word in Japanese | Hold it, then swipe down |
-| Enter its Pinyin | Hold it, then swipe up |
-| Delete all of the Pinyin that you are typing | Hold `一键清除`, which takes the place of Ctrl while you type |
+| Enter a word in Pinyin | Hold it, then swipe up |
+| Add the Japanese of what you just entered | Tap the translation above the keys |
+| Delete all of the Pinyin that you are typing | Tap `一键清除`, which takes the place of Ctrl while you type |
 | Type a symbol in the corner of a key | Swipe the key towards that corner |
 
 The rest is there when you look for it: more than 90 layouts, optional keys, themes, sizes and your own layouts are in the settings.
@@ -59,7 +61,7 @@ How the input method works and where the dictionaries come from is described in 
 
 CLK is a modified version of [Unexpected Keyboard](https://github.com/Julow/Unexpected-Keyboard) by Jules Aguillon and its contributors, who made the keyboard itself: the layouts, the swipes, the themes and much more. Please report problems with CLK here and not to them.
 
-The dictionaries are made from [rime-ice](https://github.com/iDvel/rime-ice), [libpinyin](https://github.com/libpinyin/libpinyin), [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), [CC-CEDICT](https://cc-cedict.org/wiki/), Wiktionary and others. All of them are listed with their licenses in [srcs/pinyin/README.md](srcs/pinyin/README.md).
+The dictionaries are made from [rime-ice](https://github.com/iDvel/rime-ice), [libpinyin](https://github.com/libpinyin/libpinyin), [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), [CC-CEDICT](https://cc-cedict.org/wiki/), Wiktionary, the word list of the Android keyboard and others. All of them are listed with their licenses in [srcs/pinyin/README.md](srcs/pinyin/README.md).
 
 The code has the [same license](LICENSE) as the original, GPL-3.0.
 
@@ -69,7 +71,8 @@ CLK 是一款安卓拼音输入法，默认使用**九键拼音**。输入中文
 
 - 支持简体中文的九键拼音和全键盘拼音。
 - 会记住你输入过的词语和句子，下次优先显示。
-- 可以翻译词语和短句。带 `≈` 的翻译由简单的规则生成，有时会出错。
+- 收录五万多条词语和日常句子的日语翻译。带 `≈` 的翻译由简单的规则生成，有时会出错。
+- 九键也能直接输入英文单词：按 `43556` 时，候选词中会出现 hello。
 - 所有功能都在手机上完成，应用没有联网权限。
 
 <img align="right" src="doc/images/download_qr.png" alt="最新版本的二维码" width="150">
@@ -86,7 +89,8 @@ CLK 是一款安卓拼音输入法，默认使用**九键拼音**。输入中文
 | 查看所有候选词 | 点按候选词右侧的 `∧`，或向上拖动候选词 |
 | 输入日语 | 长按候选词，然后向下滑动 |
 | 输入拼音 | 长按候选词，然后向上滑动 |
-| 清除正在输入的全部拼音 | 长按 `一键清除`，输入拼音时它显示在 Ctrl 键的位置 |
+| 把刚输入内容的日语也输入进去 | 点按键盘上方显示的日语翻译 |
+| 清除正在输入的全部拼音 | 点按 `一键清除`，输入拼音时它显示在 Ctrl 键的位置 |
 | 输入按键角落的符号 | 在按键上向那个角落滑动 |
 
 更多布局、可选按键、主题和大小等，都可以在设置中慢慢发现。

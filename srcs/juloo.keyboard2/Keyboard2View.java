@@ -53,6 +53,14 @@ public class Keyboard2View extends View
   private final RectF _readings_place = new RectF();
   /** Whether Pinyin is being typed. */
   private boolean _is_composing = false;
+  /** Whether it was just deleted with [KeyValue.PINYIN_CLEAR]. */
+  private boolean _was_cleared = false;
+  /** Tapping that key twice must not activate Ctrl, whose place it takes. */
+  static final int CLEARED_DURATION = 700;
+  private final Runnable _end_cleared = () -> {
+    _was_cleared = false;
+    invalidate();
+  };
 
   private float _keyWidth;
   private float _mainLabelSize;
@@ -182,9 +190,9 @@ public class Keyboard2View extends View
   public KeyValue modifyKey(KeyValue k, Pointers.Modifiers mods)
   {
     // Ctrl is of no use while composing, unless it was activated before
-    if (_is_composing && KeyValue.CTRL.equals(k)
+    if ((_is_composing || _was_cleared) && KeyValue.CTRL.equals(k)
         && _pointers.getKeyFlags(k) == -1)
-      return KeyValue.PINYIN_HOLD_TO_CLEAR;
+      return KeyValue.PINYIN_CLEAR;
     return KeyModifier.modify(k, mods);
   }
 
@@ -202,6 +210,12 @@ public class Keyboard2View extends View
     // flags.
     _config.handler.key_up(k, mods);
     updateFlags();
+    if (KeyValue.PINYIN_CLEAR.equals(k))
+    {
+      _was_cleared = true;
+      removeCallbacks(_end_cleared);
+      postDelayed(_end_cleared, CLEARED_DURATION);
+    }
     invalidate();
   }
 
@@ -521,7 +535,7 @@ public class Keyboard2View extends View
           drawLabel(canvas, k.keys[0], keyW / 2f + x, y, keyW, keyH, isKeyDown, tc_key);
         // What the corners do is not shown while the key does something else
         boolean corners =
-          modifyKey(k.keys[0], _mods) != KeyValue.PINYIN_HOLD_TO_CLEAR;
+          modifyKey(k.keys[0], _mods) != KeyValue.PINYIN_CLEAR;
         for (int i = 1; corners && i < 9; i++)
         {
           if (k.keys[i] != null && !k.keyHasFlag(i, KeyboardData.Key.F_HIDDEN))
@@ -601,8 +615,8 @@ public class Keyboard2View extends View
       return;
     float textSize = scaleTextSize(kv, true);
     Paint p = tc.label_paint(kv.hasFlagsAny(KeyValue.FLAG_KEY_FONT), labelColor(kv, isKeyDown, false), textSize);
-    // These labels are not known in advance and might be too long
-    if (kv.getKind() == KeyValue.Kind.Stateful)
+    // These labels are not known in advance or are made for wider keys
+    if (kv.getKind() == KeyValue.Kind.Stateful || kv == KeyValue.PINYIN_CLEAR)
     {
       float labelW = p.measureText(kv.getString());
       float maxW = keyW - _config.keyPadding * 4;

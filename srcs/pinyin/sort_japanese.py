@@ -17,6 +17,7 @@ DEFAULT_FILE = "assets/japanese.dict"
 KINDS = {
     "1": "る", "5": "[うくぐすつぬぶむる]", "s": "する", "k": "くる|来る",
     "z": "", "y": "", "i": "い", "a": "", "n": "", "l": "", "p": "",
+    "h": "", "c": "",
 }
 
 HIRAGANA_KATAKANA = re.compile("[ぁ-ゖァ-ヺー・、]+")

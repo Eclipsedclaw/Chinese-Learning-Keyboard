@@ -605,34 +605,36 @@ public class PinyinComposerTest
 
   String entered_text()
   {
-    return PinyinDecoderTest.dict().text(c.entered_words());
+    PinyinDecoder.Candidate e = c.entered();
+    assertEquals(e.text, PinyinDecoderTest.dict().text(e.words));
+    return e.text;
   }
 
   @Test
-  public void entered_words()
+  public void entered()
   {
-    assertEquals(0, c.entered_words().length);
+    assertNull(c.entered());
     type("nihao");
-    assertEquals(0, c.entered_words().length);
+    assertNull(c.entered());
     assertEquals("你好", c.choose_best());
     assertEquals("你好", entered_text());
     c.character_deleted(); // It is still what was entered last
     assertEquals("你好", entered_text());
     // Until something else is typed, even if it is deleted
     type("n");
-    assertEquals(0, c.entered_words().length);
+    assertNull(c.entered());
     c.backspace();
     assertFalse(c.is_composing());
-    assertEquals(0, c.entered_words().length);
+    assertNull(c.entered());
     // In several steps
     type("nihaoma");
     assertNull(choose("拟"));
-    assertEquals(0, c.entered_words().length);
+    assertNull(c.entered());
     assertNull(choose("好"));
     assertEquals("拟好码", choose("码"));
     assertEquals("拟好码", entered_text());
     c.reset();
-    assertEquals(0, c.entered_words().length);
+    assertNull(c.entered());
   }
 
   @Test
@@ -728,6 +730,203 @@ public class PinyinComposerTest
       assertNotEquals("谭海燕", cand.text);
   }
 
+  LearnedEnglish english;
+
+  /** Propose English words when typing digits. */
+  void set_english()
+  {
+    english = new LearnedEnglish();
+    c.set_english(new EnglishWords(EnglishWordsTest.dict(), english), true);
+  }
+
+  void check_english(String expected)
+  {
+    assertEquals(expected, LearnedEnglishTest.words(english));
+  }
+
+  @Test
+  public void enter_english()
+  {
+    set_english();
+    assertFalse(c.starts_with_english());
+    type_digits("43556");
+    assertTrue(c.starts_with_english());
+    assertEquals("hello", c.raw_text());
+    assertEquals("hello", c.reading());
+    check_english("");
+    assertEquals("hello", c.choose_best());
+    check_english("hello=1/1");
+    assertEquals("hello", c.entered().text);
+    assertEquals("[hello]", c.entered().english.toString());
+    assertNull(c.entered().pinyin());
+    type_digits("6263");
+    assertFalse(c.starts_with_english());
+    assertEquals("name", choose("name"));
+    check_english("hello=1/1 name=1/1");
+    assertEquals("name", c.entered().text);
+    // This is used right away
+    type_digits("6263");
+    assertEquals("name", c.candidates().get(1).text);
+    assertEquals("那么", c.choose_best());
+    check_english("hello=1/1 name=1/1");
+    assertEquals(0, c.entered().english.size());
+  }
+
+  @Test
+  public void enter_english_and_chinese()
+  {
+    set_english();
+    type_digits("4355664426");
+    assertTrue(c.starts_with_english());
+    assertNull(choose("hello"));
+    assertTrue(c.starts_with_english());
+    check_english("");
+    assertEquals("hello nihao", c.raw_text());
+    assertEquals("hello ni hao", c.reading());
+    c.backspace(); // Cancel
+    assertEquals("hellonihao", c.raw_text());
+    choose("hello");
+    assertEquals("hello你好", choose("你好"));
+    check_english("hello=1/1");
+    assertEquals("hello你好", c.entered().text);
+    // At once
+    type_digits("6442643556");
+    assertFalse(c.starts_with_english());
+    assertEquals("你好hello", c.choose_best());
+    check_english("hello=2/2");
+    assertEquals("你好hello", c.entered().text);
+    assertEquals("[hello]", c.entered().english.toString());
+    // Spaces between English words
+    type_digits("4355696753");
+    assertNull(choose("hello"));
+    assertEquals("hello world", c.raw_text());
+    assertEquals("hello world", choose("world"));
+    assertEquals("hello world", c.entered().text);
+    assertEquals("[hello, world]", c.entered().english.toString());
+    check_english("hello=3/3 world=1/1");
+  }
+
+  /** Something that was entered by mistake is forgotten. */
+  @Test
+  public void forget_deleted_english()
+  {
+    set_english();
+    type_digits("43556");
+    c.choose_best();
+    for (int i = 0; i < 4; i++)
+      c.character_deleted();
+    check_english("hello=1/1");
+    c.character_deleted();
+    check_english("");
+    c.character_deleted(); // Something else
+    check_english("");
+    // Only the last word and only if nothing else was typed
+    type_digits("4355664426");
+    c.choose_best();
+    for (int i = 0; i < 8; i++)
+      c.character_deleted();
+    check_english("hello=1/1");
+    type_digits("6442643556");
+    c.choose_best();
+    for (int i = 0; i < 5; i++)
+      c.character_deleted();
+    check_english("hello=1/1");
+    type_digits("43556");
+    c.choose_best();
+    c.character_deleted();
+    type_digits("2");
+    c.backspace();
+    for (int i = 0; i < 8; i++)
+      c.character_deleted();
+    check_english("hello=2/2");
+    type_digits("43556");
+    c.choose_best();
+    c.text_changed(); // The cursor moved
+    for (int i = 0; i < 8; i++)
+      c.character_deleted();
+    check_english("hello=3/3");
+  }
+
+  /** The letters are entered as they are with the enter key. */
+  @Test
+  public void learn_entered_letters()
+  {
+    set_english();
+    for (String s : new String[]{ "hello", "nihao", "zhongguo", "xian", "qwertz",
+      "hi", "a", "xi'an" })
+    {
+      type(s);
+      c.letters_entered();
+      c.reset();
+    }
+    check_english("hello=1/1 qwertz=1/1");
+    type_digits("43556");
+    c.letters_entered();
+    c.reset();
+    check_english("hello=2/2 qwertz=1/1");
+    type_digits("64426");
+    c.letters_entered();
+    c.reset();
+    check_english("hello=2/2 qwertz=1/1");
+    // The dictionary is not loaded
+    c.set_dictionary(null);
+    type("qwertz");
+    c.letters_entered();
+    check_english("hello=2/2 qwertz=1/1");
+  }
+
+  @Test
+  public void dont_learn_english()
+  {
+    set_english();
+    c.set_english(c._english, false);
+    type_digits("43556");
+    assertEquals("hello", c.choose_best());
+    type("qwertz");
+    c.letters_entered();
+    c.reset();
+    check_english("");
+    // Turned off
+    type_digits("43556");
+    c.set_english(null, true);
+    assertNotEquals("hello", c.candidates().get(0).text);
+    c.choose_best();
+    type("qwertz");
+    c.letters_entered();
+    check_english("");
+  }
+
+  /** The Chinese words on each side of an English word are learned but not as if
+      they were next to each other. */
+  @Test
+  public void learn_around_english()
+  {
+    LearnedWords l = learn();
+    set_english();
+    type("tan");
+    choose("谭");
+    type_digits("43556");
+    c.choose_best();
+    type("hai");
+    choose("海");
+    c.text_changed();
+    assertEquals(2, l._words.size());
+    assertEquals(0, l._pairs.size());
+    assertEquals(0, l._phrases.size());
+    // The same when it is typed at once
+    type_digits("64426" + "43556" + "64426");
+    assertEquals("你好hello你好", c.choose_best());
+    assertEquals(3, l._words.size());
+    assertEquals(0, l._pairs.size());
+    assertEquals(0, l._phrases.size());
+    assertEquals(PinyinDecoderTest.dict().find_word("你好",
+          new String[]{ "ni", "hao" }), c.previous_word());
+    // What is before an English word is not the word before the next one
+    type_digits("43556");
+    c.choose_best();
+    assertEquals(PinyinDictionary.NO_WORD, c.previous_word());
+  }
+
   /** Letters entered without being converted are not words. */
   @Test
   public void entered_letters()
@@ -735,6 +934,6 @@ public class PinyinComposerTest
     c.set_dictionary(null);
     type("nihao");
     assertEquals("nihao", c.choose_best());
-    assertEquals(0, c.entered_words().length);
+    assertNull(c.entered());
   }
 }

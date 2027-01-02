@@ -24,6 +24,7 @@
   <PreferenceCategory android:title="@string/pref_category_pinyin">
     <CheckBoxPreference android:key="pinyin_learning" android:defaultValue="true" android:title="@string/pref_pinyin_learning_title" android:summary="@string/pref_pinyin_learning_summary" />
     <juloo.keyboard2.prefs.ClearLearnedWordsPreference android:dialogMessage="@string/pref_pinyin_clear_confirm" android:title="@string/pref_pinyin_clear_title" />
+    <CheckBoxPreference android:key="pinyin_english" android:defaultValue="true" android:title="@string/pref_pinyin_english_title" android:summary="@string/pref_pinyin_english_summary" />
     <CheckBoxPreference android:key="pinyin_japanese" android:defaultValue="true" android:title="@string/pref_pinyin_japanese_title" android:summary="@string/pref_pinyin_japanese_summary" />
     <CheckBoxPreference android:key="pinyin_swipe" android:defaultValue="true" android:title="@string/pref_pinyin_swipe_title" android:summary="@string/pref_pinyin_swipe_summary" />
     <juloo.keyboard2.prefs.PinyinSourcesPreference android:title="@string/pref_pinyin_sources_title" />

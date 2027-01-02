@@ -209,11 +209,11 @@ These keys are for layouts with `script="pinyin"`, which convert Pinyin to Chine
 
 Value              | Meaning
 :----------------- | :------
-`pinyin_abc`, `pinyin_def`, `pinyin_ghi`, `pinyin_jkl`, `pinyin_mno`, `pinyin_pqrs`, `pinyin_tuv`, `pinyin_wxyz` | Any of the letters in the name. The right letter is guessed from the entire input.
+`pinyin_abc`, `pinyin_def`, `pinyin_ghi`, `pinyin_jkl`, `pinyin_mno`, `pinyin_pqrs`, `pinyin_tuv`, `pinyin_wxyz` | Any of the letters in the name. The right letter is guessed from the entire input. English words that are typed with the same keys are proposed too, unless this is turned off in the settings.
 `pinyin_separator` | Separates two syllables, like `'`.
 `pinyin_choice_1` - `pinyin_choice_6` | Choose how the next syllable is read. The most likely reading comes first. Types `？`, `！`, `、`, `：`, `；` and `……` when there is nothing to choose. When at least two of these keys are exactly above each other, a list takes their place while typing. It contains all of the readings and can be scrolled.
 
-While Pinyin is being typed, `ctrl` becomes `一键清除`. Holding it deletes everything that is being typed, but not the text that was already entered. It is a regular `ctrl` key again when nothing is being typed.
+While Pinyin is being typed, `ctrl` becomes `一键清除`. Tapping it deletes everything that is being typed, but not the text that was already entered. It is a regular `ctrl` key again when nothing is being typed.
 
 On a layout that contains `pinyin_abc`, passwords are typed using the first layout from the settings on which latin letters can be typed.
 

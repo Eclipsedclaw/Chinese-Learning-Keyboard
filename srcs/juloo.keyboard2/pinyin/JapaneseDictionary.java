@@ -1,6 +1,7 @@
 package juloo.keyboard2.pinyin;
 
 import java.io.UnsupportedEncodingException;
+import java.util.BitSet;
 
 /** Japanese translations of Chinese words and of common lines. The file is made
     of lines sorted by their UTF-8 bytes. [srcs/pinyin/README.md] documents
@@ -28,8 +29,9 @@ public final class JapaneseDictionary
     /** '1', '5', 's', 'k': verbs that are conjugated like 食べる, 行く, する and
         来る; 'z': noun that becomes a verb with する; 'y': the same but it is
         only a verb in Chinese; 'i', 'a': adjectives like 寒い and 静か; 'n':
-        noun; 'l': noun that is a place; 'p': complete line; ' ': anything
-        else. */
+        noun; 'l': noun that is a place; 'h': name of a person; 'p': complete
+        line; 'c': several words that [JapaneseGrammar] translates by itself;
+        ' ': anything else. */
     final char kind;
 
     Word(String c, String w, String r, char k)
@@ -47,6 +49,8 @@ public final class JapaneseDictionary
   final byte[] _data;
   /** Position of each line. */
   final int[] _lines;
+  /** The first characters of the names of people. */
+  final BitSet _name_starts = new BitSet();
 
   /** Raises [IllegalArgumentException] if a line doesn't have the right number of
       columns. */
@@ -70,12 +74,17 @@ public final class JapaneseDictionary
           throw new IllegalArgumentException("Wrong number of columns: "
               + text(start, i));
         _lines[line++] = start;
+        if (tabs == 3 && data[i - 1] == 'h')
+          _name_starts.set(text(start, Math.min(i, start + 4)).charAt(0));
         start = i + 1;
         tabs = 0;
       }
   }
 
   public int size() { return _lines.length; }
+
+  /** Whether the name of a person might start with [c]. */
+  boolean starts_name(char c) { return _name_starts.get(c); }
 
   /** Returns [null] if there's no translation. */
   public Word find(String chinese)

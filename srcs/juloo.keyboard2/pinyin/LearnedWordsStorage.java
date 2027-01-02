@@ -17,56 +17,69 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import juloo.keyboard2.Logs;
 
-/** Load and save [LearnedWords]. The file is private to the app, is not readable
-    before the device is unlocked and is not part of the backups.
+/** Load and save what is learned from the user. Files are private to the app, are
+    not readable before the device is unlocked and are not part of the backups.
 
-    Methods must be called from the main thread. The file is accessed from an
-    other thread, one operation at a time. */
-public final class LearnedWordsStorage
+    Methods must be called from the main thread. Files are accessed from an other
+    thread, one operation at a time. */
+public final class LearnedWordsStorage<T extends LearnedData>
 {
-  static final String FILE_NAME = "learned_pinyin_words";
+  static LearnedWordsStorage<LearnedWords> _pinyin = null;
+  static LearnedWordsStorage<LearnedEnglish> _english = null;
 
-  static LearnedWordsStorage _instance = null;
-
-  public static LearnedWordsStorage instance(Context ctx)
+  /** What is learned while typing Pinyin. */
+  public static LearnedWordsStorage<LearnedWords> pinyin(Context ctx)
   {
-    if (_instance == null)
-      _instance = new LearnedWordsStorage(ctx.getApplicationContext());
-    return _instance;
+    if (_pinyin == null)
+      _pinyin = new LearnedWordsStorage<LearnedWords>(ctx,
+          "learned_pinyin_words");
+    return _pinyin;
+  }
+
+  /** What is learned while typing English. */
+  public static LearnedWordsStorage<LearnedEnglish> english(Context ctx)
+  {
+    if (_english == null)
+      _english = new LearnedWordsStorage<LearnedEnglish>(ctx,
+          "learned_english_words");
+    return _english;
   }
 
   final Context _context;
+  final String _file_name;
   final Handler _main_thread = new Handler(Looper.getMainLooper());
   final Executor _file_thread = Executors.newSingleThreadExecutor();
   /** [null] until they are loaded. */
-  LearnedWords _words = null;
+  T _words = null;
   boolean _loading = false;
   /** Incremented by [clear]. */
   int _clear_count = 0;
 
-  LearnedWordsStorage(Context ctx)
+  LearnedWordsStorage(Context ctx, String file_name)
   {
-    _context = ctx;
+    _context = ctx.getApplicationContext();
+    _file_name = file_name;
   }
 
   /** [null] if the words are not loaded yet or couldn't be loaded. In the latter
       case, nothing can be learned, which makes sure that the file is not
       overwritten. */
-  public LearnedWords words() { return _words; }
+  public T words() { return _words; }
 
-  /** Load the words if that's not already done. [callback] is called when
-      [words()] is available. Can be called again if that failed. */
-  public void load(final PinyinDictionary dict, final Runnable callback)
+  /** Add the words that are saved to [words] and make it available through
+      [words()], unless that's already done. [callback] is called after that.
+      Can be called again if that failed. */
+  public void load(final T words, final Runnable callback)
   {
     if (_words != null || _loading || !is_device_unlocked())
       return;
     _loading = true;
     final int clear_count = _clear_count;
     _file_thread.execute(() -> {
-      final LearnedWords words = try_read_file(dict);
+      final boolean success = try_read_file(words);
       _main_thread.post(() -> {
         _loading = false;
-        if (words == null)
+        if (!success)
           return;
         // The file might have been read before it was deleted
         if (clear_count != _clear_count)
@@ -80,7 +93,7 @@ public final class LearnedWordsStorage
   /** Save the words if they changed. */
   public void save()
   {
-    final LearnedWords words = _words;
+    final T words = _words;
     if (words == null || !words.is_modified())
       return;
     _file_thread.execute(() -> {
@@ -117,26 +130,26 @@ public final class LearnedWordsStorage
   AtomicFile file()
   {
     return new AtomicFile(
-        new File(_context.getNoBackupFilesDir(), FILE_NAME));
+        new File(_context.getNoBackupFilesDir(), _file_name));
   }
 
-  /** Returns [null] on failure. */
-  LearnedWords try_read_file(PinyinDictionary dict)
+  /** Returns [false] on failure. */
+  boolean try_read_file(T words)
   {
     try
     {
-      return read_file(dict);
+      read_file(words);
+      return true;
     }
     catch (IOException e)
     {
       Logs.exn("Failed to load the learned words", e);
-      return null;
+      return false;
     }
   }
 
-  LearnedWords read_file(PinyinDictionary dict) throws IOException
+  void read_file(T words) throws IOException
   {
-    LearnedWords words = new LearnedWords(dict);
     AtomicFile file = file();
     FileInputStream inp;
     try
@@ -147,17 +160,16 @@ public final class LearnedWordsStorage
     {
       if (file.getBaseFile().exists())
         throw e; // The file can't be opened
-      return words; // Nothing was saved yet
+      return; // Nothing was saved yet
     }
     try
     {
       words.read(new BufferedReader(new InputStreamReader(inp, "UTF-8")));
     }
     finally { inp.close(); }
-    return words;
   }
 
-  void write_file(LearnedWords words) throws IOException
+  void write_file(T words) throws IOException
   {
     // [words] can't be modified while it is being written. Write to memory
     // first to not make the main thread wait for the disk.

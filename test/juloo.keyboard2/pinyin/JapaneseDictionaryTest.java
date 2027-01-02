@@ -100,6 +100,17 @@ public class JapaneseDictionaryTest
     }
   }
 
+  @Test
+  public void names()
+  {
+    JapaneseDictionary d = make("汤姆\t\tトム\th", "汤\t\tスープ\tn", "苹果\t\tりんご\tn",
+        "李白\t=李白\tりはく\th");
+    assertTrue(d.starts_name('汤'));
+    assertTrue(d.starts_name('李'));
+    assertFalse(d.starts_name('苹'));
+    assertFalse(d.starts_name('姆'));
+  }
+
   /** Every line of the file must be found, which requires that they are sorted. */
   @Test
   public void file()
@@ -116,7 +127,7 @@ public class JapaneseDictionaryTest
       assertTrue(l, d.contains(columns[0]));
       if (columns.length == 4)
         assertTrue(l, columns[3].length() == 1
-            && "15skzyialnp".contains(columns[3]));
+            && "15skzyialnphc".contains(columns[3]));
       if (columns[2].length() == 0)
       {
         assertNull(l, d.find(columns[0]));
@@ -127,7 +138,7 @@ public class JapaneseDictionaryTest
       // The reading is written without kanji
       assertFalse(l, columns[2].matches(".*[\\u4e00-\\u9fff].*"));
     }
-    assertTrue("" + translated, translated > 15000);
+    assertTrue("" + translated, translated > 45000);
   }
 
   @Test

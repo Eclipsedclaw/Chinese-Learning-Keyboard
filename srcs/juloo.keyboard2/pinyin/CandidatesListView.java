@@ -181,7 +181,7 @@ final class CandidatesListView extends View
     // The notes can be slightly wider than the candidate
     float left = -_gap;
     float right = width + _gap;
-    List<JapaneseTranslator.Part> parts = _translator.translate(c.words);
+    List<JapaneseTranslator.Part> parts = _translator.translate(c);
     for (int i = parts.size() - 1; i >= 0; i--)
     {
       JapaneseTranslator.Part p = parts.get(i);

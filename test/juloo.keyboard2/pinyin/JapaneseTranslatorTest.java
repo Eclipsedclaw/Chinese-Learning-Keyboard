@@ -1,6 +1,7 @@
 package juloo.keyboard2.pinyin;
 
 import java.nio.IntBuffer;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.Test;
 import static org.junit.Assert.*;
@@ -109,7 +110,8 @@ public class JapaneseTranslatorTest
     check("0你帮我吧=≈私を手伝ってください", "你 ni", "帮 bang", "我 wo",
         "吧 ba");
     check("1帮=手伝う", "你 ni", "帮 bang", "我 wo", "把 ba");
-    check("0咖啡=コーヒー", COFFEE, "把 ba");
+    check("0图书馆=図書館", LIBRARY, "把 ba");
+    check("0咖啡把=≈コーヒーにしましょう", COFFEE, "把 ba"); // Let's have coffee
     check("", "把 ba");
   }
 
@@ -147,6 +149,35 @@ public class JapaneseTranslatorTest
     // Greetings are
     check("0你好=こんにちは 2苹果=りんご 4图书馆=図書館", "你好 ni hao", APPLE,
         LIBRARY);
+  }
+
+  /** 'c' is for several words that [JapaneseGrammar] translates by itself: the
+      translation is used when nothing else is known but never in a sentence. */
+  @Test
+  public void several_words()
+  {
+    JapaneseTranslator t = make("想喝\t飲みたい\tのみたい\tc", "喝\t飲む\tのむ\t5",
+        "咖啡\t\tコーヒー\tn", "对牛弹琴\t\t");
+    String want = "想 xiang";
+    String drink = "喝 he";
+    assertEquals("0想喝=飲みたい", parts(t.translate_text(words(want, drink))));
+    assertEquals("0想喝咖啡=≈コーヒーを飲みたいです",
+        parts(t.translate_text(words(want, drink, COFFEE))));
+    assertEquals("0想喝=飲みたい",
+        parts(t.translate_text(words(want, drink, "对牛弹琴 dui niu tan qin"))));
+  }
+
+  @Test
+  public void names()
+  {
+    JapaneseTranslator t = make("汤姆\t\tトム\th", "喝\t飲む\tのむ\t5", "咖啡\t\tコーヒー\tn",
+        "对牛弹琴\t\t");
+    String tom = "汤姆 tang mu";
+    assertEquals("0汤姆=トム", parts(t.translate_text(words(tom))));
+    assertEquals("0汤姆喝咖啡=≈トムはコーヒーを飲みます",
+        parts(t.translate_text(words(tom, "喝 he", COFFEE))));
+    assertEquals("0汤姆=トム",
+        parts(t.translate_text(words(tom, "对牛弹琴 dui niu tan qin"))));
   }
 
   @Test
@@ -214,6 +245,39 @@ public class JapaneseTranslatorTest
     // Not translated
     assertNull(whole("xiayu", "下雨"));
     assertNull(whole("nihaovv", PinyinDecoderTest.best("nihaovv")));
+  }
+
+  /** The Chinese words on each side of the English words are translated. */
+  @Test
+  public void english_words()
+  {
+    check_mixed("0苹果=りんご 7咖啡=コーヒー", "苹果hello咖啡", "hello", APPLE,
+        null, COFFEE);
+    check_mixed("0苹果=りんご", "苹果hello", "hello", APPLE, null);
+    check_mixed("11苹果=りんご", "hello world苹果", "hello world", null, null,
+        APPLE);
+    check_mixed("11苹果=りんご", "hello hello苹果", "hello hello", null, null,
+        APPLE);
+    check_mixed("", "hello", "hello", new String[]{ null });
+    // The rules apply to each side
+    check_mixed("0我想喝咖啡=≈コーヒーを飲みたいです", "我想喝咖啡hello", "hello",
+        "我 wo", "想 xiang", "喝 he", COFFEE, null);
+    check_mixed("5我喝咖啡=≈コーヒーを飲みます", "hello我喝咖啡", "hello", null,
+        "我 wo", "喝 he", COFFEE);
+  }
+
+  /** [null] stands for the next of the [english] words. */
+  void check_mixed(String expected, String text, String english,
+      String... words)
+  {
+    int[] ids = new int[words.length];
+    for (int i = 0; i < ids.length; i++)
+      ids[i] = (words[i] == null) ? PinyinDictionary.ENGLISH_WORD
+        : words(words[i])[0];
+    PinyinDecoder.Candidate c = new PinyinDecoder.Candidate(text, 0, ids,
+        Arrays.asList(english.split(" ")), PinyinDecoderTest.dict());
+    assertEquals(expected, parts(t.translate(c)));
+    assertNull(t.translate_whole(c));
   }
 
   @Test

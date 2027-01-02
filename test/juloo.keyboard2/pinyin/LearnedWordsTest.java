@@ -51,7 +51,7 @@ public class LearnedWordsTest
   List<String> texts(String input)
   {
     List<String> texts = new ArrayList<String>();
-    for (PinyinDecoder.Candidate c : new PinyinDecoder(dict, l).decode(input,
+    for (PinyinDecoder.Candidate c : new PinyinDecoder(dict, l, null).decode(input,
           Collections.<String>emptyList(), PinyinDictionary.NO_WORD).candidates)
       texts.add(c.text);
     return texts;

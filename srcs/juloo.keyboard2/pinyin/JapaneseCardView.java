@@ -4,39 +4,58 @@ import android.content.Context;
 import android.content.res.TypedArray;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.os.SystemClock;
 import android.util.AttributeSet;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import juloo.keyboard2.R;
 
 /** Show the Japanese translation of what was just entered: how each word is
-    read, how it is written and the Chinese word. */
+    read, how it is written and the Chinese word. Tapping a word enters it. */
 final class JapaneseCardView extends View
 {
   /** The text becomes smaller to show more words, but not smaller than this. */
   static final float MIN_SCALE = 0.7f;
+
+  /** This takes the place of the candidates. The second tap of a double tap on a
+      candidate must not enter the translation too. */
+  static final int IGNORE_DURATION = ViewConfiguration.getDoubleTapTimeout();
 
   /** Space around each word. */
   final int _gap;
   final int _label_color;
   final int _sub_label_color;
   final Paint _paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  /** Drawn behind the word that is being pressed. */
+  final Paint _pressed_paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  final float _corner_radius;
+  Listener _listener = null;
   float _text_size = 0;
   float _small_text_size = 0;
   List<JapaneseTranslator.Part> _words = Collections.emptyList();
+  /** When [_words] last changed. */
+  long _changed_at = 0;
+  /** Index of the word that is being pressed. [-1] if there's none. */
+  int _pressed = -1;
 
   JapaneseCardView(Context context, AttributeSet attrs)
   {
     super(context);
     _gap = (int)getResources().getDimension(R.dimen.candidates_gap);
+    _corner_radius =
+      getResources().getDimension(R.dimen.candidates_corner_radius);
     TypedArray s = context.getTheme().obtainStyledAttributes(attrs,
         R.styleable.keyboard, 0, 0);
     _label_color = s.getColor(R.styleable.keyboard_colorLabel, 0);
     _sub_label_color = s.getColor(R.styleable.keyboard_colorSubLabel, 0);
     s.recycle();
     _paint.setTextAlign(Paint.Align.CENTER);
+    _pressed_paint.setColor(_label_color);
+    _pressed_paint.setAlpha(32);
   }
 
   /** [small_text_size] is the size of the reading and of the Chinese word. */
@@ -49,7 +68,19 @@ final class JapaneseCardView extends View
 
   void set_words(List<JapaneseTranslator.Part> words)
   {
+    if (words == _words)
+      return;
     _words = words;
+    _changed_at = SystemClock.uptimeMillis();
+    set_pressed(-1);
+    invalidate();
+  }
+
+  void set_pressed(int i)
+  {
+    if (i == _pressed)
+      return;
+    _pressed = i;
     invalidate();
   }
 
@@ -80,6 +111,52 @@ final class JapaneseCardView extends View
     return Math.min(Math.min(1, first), Math.max(MIN_SCALE, all));
   }
 
+  /** Index of the word at a position. [-1] if there's none. */
+  int index_at(float x, float y)
+  {
+    if (_words.size() == 0 || x < 0 || y < 0 || y > getHeight())
+      return -1;
+    float scale = scale();
+    float right = 0;
+    for (int i = 0; i < _words.size(); i++)
+    {
+      right += width(_words.get(i)) * scale + _gap * 2;
+      if (right > getWidth() + 1)
+        return -1; // Not shown, like the next ones
+      if (x < right)
+        return i;
+    }
+    return -1;
+  }
+
+  /** Moving the finger to an other word cancels. */
+  @Override
+  public boolean onTouchEvent(MotionEvent e)
+  {
+    int i = index_at(e.getX(), e.getY());
+    switch (e.getActionMasked())
+    {
+      case MotionEvent.ACTION_DOWN:
+        if (e.getEventTime() - _changed_at >= IGNORE_DURATION)
+          set_pressed(i);
+        break;
+      case MotionEvent.ACTION_MOVE:
+        if (i != _pressed)
+          set_pressed(-1);
+        break;
+      case MotionEvent.ACTION_UP:
+        boolean selected = i != -1 && i == _pressed;
+        set_pressed(-1);
+        if (selected)
+          _listener.translation_selected(_words.get(i));
+        break;
+      default: // Cancelled or an other finger touches the view
+        set_pressed(-1);
+        break;
+    }
+    return true;
+  }
+
   @Override
   protected void onDraw(Canvas canvas)
   {
@@ -96,11 +173,16 @@ final class JapaneseCardView extends View
     float small_height = small_ascent + _paint.descent();
     float top = (getHeight() - height - small_height * 2) / 2;
     float x = 0;
-    for (JapaneseTranslator.Part p : _words)
+    for (int i = 0; i < _words.size(); i++)
     {
+      JapaneseTranslator.Part p = _words.get(i);
       float width = width(p) * scale + _gap * 2;
       if (x + width > getWidth() + 1)
         return;
+      if (i == _pressed)
+        canvas.drawRoundRect(x + _corner_radius / 4, 0,
+            x + width - _corner_radius / 4, getHeight(), _corner_radius,
+            _corner_radius, _pressed_paint);
       float center = x + width / 2;
       _paint.setTextLocale(Locale.JAPANESE);
       _paint.setTextSize(text_size);
@@ -116,5 +198,11 @@ final class JapaneseCardView extends View
           top + small_height + height + small_ascent, _paint);
       x += width;
     }
+  }
+
+  static interface Listener
+  {
+    /** A word or the translation of the entire text was tapped. */
+    public void translation_selected(JapaneseTranslator.Part p);
   }
 }

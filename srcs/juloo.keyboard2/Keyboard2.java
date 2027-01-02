@@ -30,8 +30,12 @@ import juloo.cdict.Cdict;
 import juloo.keyboard2.dict.Dictionaries;
 import juloo.keyboard2.dict.DictionariesActivity;
 import juloo.keyboard2.dict.DictionarySwitcher;
+import juloo.keyboard2.pinyin.EnglishDictionary;
+import juloo.keyboard2.pinyin.EnglishWords;
 import juloo.keyboard2.pinyin.JapaneseDictionary;
 import juloo.keyboard2.pinyin.JapaneseTranslator;
+import juloo.keyboard2.pinyin.LearnedEnglish;
+import juloo.keyboard2.pinyin.LearnedWords;
 import juloo.keyboard2.pinyin.LearnedWordsStorage;
 import juloo.keyboard2.pinyin.PinyinCandidatesPanel;
 import juloo.keyboard2.pinyin.PinyinCandidatesView;
@@ -55,12 +59,7 @@ public class Keyboard2 extends InputMethodService
   private KeyboardMenuView _menu;
   private final PinyinComposer _pinyin = new PinyinComposer();
   private boolean _pinyin_dictionary_requested = false;
-  /** Whether the key that deletes the Pinyin being typed tells to hold it. This
-      is the case for a moment after it is tapped. */
-  private boolean _shows_clear_hint = false;
-  private static final int CLEAR_HINT_DURATION = 1500;
-  private final Runnable _hide_clear_hint = () -> { show_clear_hint(false); };
-  private LearnedWordsStorage _learned_pinyin_words;
+  private LearnedWordsStorage<LearnedWords> _learned_pinyin_words;
   /** [null] until it is loaded. Loaded only once even if the service is
       restarted. */
   private static PinyinDictionary _pinyin_dictionary = null;
@@ -68,6 +67,12 @@ public class Keyboard2 extends InputMethodService
       this is disabled in the settings. */
   private static JapaneseTranslator _japanese = null;
   private boolean _japanese_requested = false;
+  /** English words that are proposed while typing Pinyin. [null] until they are
+      loaded or if this is disabled in the settings. */
+  private static EnglishDictionary _english_dictionary = null;
+  private boolean _english_requested = false;
+  private LearnedWordsStorage<LearnedEnglish> _learned_english_words;
+  private EnglishWords _english = null;
   private Suggestions _suggestions;
   private KeyEventHandler _keyeventhandler;
   /** If not 'null', the layout to use instead of [_config.current_layout]. */
@@ -257,7 +262,8 @@ public class Keyboard2 extends InputMethodService
     _handler = new Handler(getMainLooper());
     _foldStateTracker = new FoldStateTracker(this);
     _dictionaries = Dictionaries.instance(this);
-    _learned_pinyin_words = LearnedWordsStorage.instance(this);
+    _learned_pinyin_words = LearnedWordsStorage.pinyin(this);
+    _learned_english_words = LearnedWordsStorage.english(this);
     Config.initGlobalConfig(prefs, getResources(),
         _foldStateTracker.isUnfolded(), _dictionaries);
     _config = Config.globalConfig();
@@ -365,6 +371,7 @@ public class Keyboard2 extends InputMethodService
     boolean enabled = "pinyin".equals(current_text_layout().script)
       && _config.editor_config.should_compose;
     _keyeventhandler.set_pinyin(enabled ? _pinyin : null);
+    refresh_english(); // Learns from every layouts
     if (enabled)
     {
       load_pinyin_dictionary();
@@ -385,19 +392,10 @@ public class Keyboard2 extends InputMethodService
   private void refresh_pinyin_candidates()
   {
     _pinyin_candidates_view.set_candidates(_pinyin.reading(),
-        _pinyin.candidates(), _pinyin.entered_words());
+        _pinyin.candidates(), _pinyin.entered());
     _pinyin_readings_view.set_readings(_keyeventhandler.pinyin_choices());
     // The label of some keys depend on what is being typed
     _keyboard_layout_view.set_composing(_pinyin.is_composing());
-  }
-
-  private void show_clear_hint(boolean show)
-  {
-    _handler.removeCallbacks(_hide_clear_hint);
-    _shows_clear_hint = show;
-    _keyboard_layout_view.invalidate();
-    if (show)
-      _handler.postDelayed(_hide_clear_hint, CLEAR_HINT_DURATION);
   }
 
   /** Called when the dictionary or the learned words are loaded. */
@@ -414,12 +412,79 @@ public class Keyboard2 extends InputMethodService
       loaded first. */
   private void refresh_learned_pinyin_words()
   {
-    if (_config.pinyin_learning && _pinyin_dictionary != null)
-      _learned_pinyin_words.load(_pinyin_dictionary,
+    if (_config.pinyin_learning && _pinyin_dictionary != null
+        && _learned_pinyin_words.words() == null)
+      _learned_pinyin_words.load(new LearnedWords(_pinyin_dictionary),
           () -> { pinyin_data_loaded(); });
     _pinyin.set_learned_words(
         _config.pinyin_learning ? _learned_pinyin_words.words() : null,
         _config.editor_config.should_learn);
+  }
+
+  /** Propose English words while typing on the keys of a phone and learn those
+      that are typed on any layout, unless this is disabled in the settings. */
+  private void refresh_english()
+  {
+    boolean enabled = _config.pinyin_english && has_phone_layout();
+    if (!enabled)
+      _english_dictionary = null;
+    else if (_english_dictionary == null)
+      load_english_dictionary();
+    boolean learning = enabled && _config.pinyin_learning;
+    if (learning && _learned_english_words.words() == null)
+      _learned_english_words.load(new LearnedEnglish(),
+          () -> { english_loaded(); });
+    LearnedEnglish learned = learning ? _learned_english_words.words() : null;
+    if (_english_dictionary == null)
+      _english = null;
+    else if (_english == null
+        || !_english.is_made_of(_english_dictionary, learned))
+      _english = new EnglishWords(_english_dictionary, learned);
+    boolean should_learn = _config.editor_config.should_learn;
+    _pinyin.set_english(_english, should_learn);
+    _keyeventhandler.set_english(
+        (should_learn && _config.editor_config.accepts_words) ? _english : null);
+  }
+
+  /** Whether several letters are on the same key in one of the layouts. */
+  private boolean has_phone_layout()
+  {
+    for (int i = 0; i < _config.layouts.size(); i++)
+      if (requires_pinyin(text_layout(i)))
+        return true;
+    return false;
+  }
+
+  private void english_loaded()
+  {
+    refresh_english(); // Might be disabled by now
+    _keyeventhandler.pinyin_data_loaded();
+    refresh_pinyin_candidates();
+  }
+
+  /** Load the English words in the background. Only Chinese is proposed until
+      then. */
+  private void load_english_dictionary()
+  {
+    if (_english_requested)
+      return;
+    _english_requested = true;
+    new Thread(() -> {
+      try
+      {
+        final EnglishDictionary dict = new EnglishDictionary(
+            Utils.read_all_bytes(getAssets().open("english.dict")));
+        _handler.post(() -> {
+          _english_requested = false;
+          _english_dictionary = dict;
+          english_loaded();
+        });
+      }
+      catch (Exception e)
+      {
+        Logs.exn("Failed to load the English words", e);
+      }
+    }).start();
   }
 
   /** Show Japanese translations with the candidates if this is enabled in the
@@ -646,8 +711,10 @@ public class Keyboard2 extends InputMethodService
   {
     super.onFinishInputView(finishingInput);
     _keyeventhandler.finish_composition();
+    _keyeventhandler.word_completed();
     _pinyin.reset();
     _learned_pinyin_words.save();
+    _learned_english_words.save();
     _menu.close();
     _keyboard_layout_view.reset();
   }
@@ -835,11 +902,6 @@ public class Keyboard2 extends InputMethodService
       refresh_pinyin_candidates();
     }
 
-    public void pinyin_clear_not_held()
-    {
-      show_clear_hint(true);
-    }
-
     public InputConnection getCurrentInputConnection()
     {
       return Keyboard2.this.getCurrentInputConnection();
@@ -863,8 +925,6 @@ public class Keyboard2 extends InputMethodService
         case Complete_second: return _suggestions.suggestions[1];
         case Complete_third: return _suggestions.suggestions[2];
         case Complete_emoji: return _suggestions.emoji_suggestion;
-        case Pinyin_hold_to_clear:
-          return _shows_clear_hint ? "长按清除" : "一键清除";
         case Pinyin_choice_1:
         case Pinyin_choice_2:
         case Pinyin_choice_3:
